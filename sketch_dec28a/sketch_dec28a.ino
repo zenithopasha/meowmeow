@@ -269,11 +269,12 @@ bool tampilFoto = false;
 //menambahkan ui ux di halaman.h
 
 #include "halaman.h"
+#include "font.h"
 
 void terimaFoto() {
   String d = server.arg("d");
   if (d.length() != 2048) {
-    server.send(400, "text/plain", "Data foto salah");
+    server.send(400, "text/plain", "Invalid photo data");
     return;
   }
   char dua[3] = {0, 0, 0};
@@ -290,7 +291,12 @@ void terimaFoto() {
 }
 
 void halaman() {
-  server.send(200, "text/html; charset=utf-8", HALAMAN);
+  server.send_P(200, "text/html; charset=utf-8", HALAMAN);
+}
+
+void fontCss() {
+  server.sendHeader("Cache-Control", "max-age=86400");
+  server.send_P(200, "text/css", FONT_CSS);
 }
 
 void aturMood() {
@@ -313,6 +319,7 @@ void setup() {
 
   WiFi.softAP("meowmeow", "meowmeowjuara1");
   server.on("/", halaman);
+  server.on("/font.css", fontCss);
   server.on("/status", status);
   server.on("/mood", aturMood);
   server.on("/foto", HTTP_POST, terimaFoto);

@@ -1,28 +1,31 @@
 #pragma once
 const char HALAMAN[] = R"HTML(<!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>meowmeow</title>
+<link rel="stylesheet" href="/font.css">
 <style>
-:root{color-scheme:dark;--teks:#ededed;--redup:#b4b4b4;--isi:#e6e6e6;--garis:rgb(255 255 255/.4)}
+:root{color-scheme:dark;--teks:#ededed;--redup:#b4b4b4;--isi:#e6e6e6;--garis:rgb(255 255 255/.4);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Plus Jakarta Sans",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font:16px/1.45 system-ui,sans-serif;color:var(--teks);background:#181818}
+body{margin:0;font:16px/1.45 var(--font);color:var(--teks);background:#181818}
 .app{display:flex;min-height:100vh}
 nav{display:flex;flex-direction:column;gap:12px;padding:20px 10px;background:rgb(34 34 34/.55)}
 main{flex:1;width:100%;min-width:0;max-width:460px;margin:0 auto;padding:24px 16px}
 h1{margin:0;font-size:36px;line-height:1.05;letter-spacing:-.03em}
 h2{margin:24px 0 4px;font-size:20px}
 p{margin:0 0 12px;color:var(--redup)}
-#st{min-height:1.45em;margin:8px 0 10px}
+#st{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#pesan{width:100%;height:auto;margin:8px 0 0}
+#ekspresi{margin-top:16px}
 #layar{margin-top:16px;padding:8px 0;background:#000;border:8px solid #2b2b2b;border-radius:20px;display:grid;place-items:center;overflow:hidden}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 #layar canvas{width:92%;height:auto}
 #dev{width:100%;height:auto;margin-top:12px}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .lebar{grid-column:1/-1}
-.btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:10px 14px;font:500 15px system-ui,sans-serif;color:var(--teks);background:transparent;border:1px solid var(--garis);border-radius:8px;cursor:pointer;
+.btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:10px 14px;font:500 15px var(--font);text-align:left;color:var(--teks);background:transparent;border:1px solid var(--garis);border-radius:8px;cursor:pointer;
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .btn canvas{flex:none;width:54px;height:64px;border-radius:6px;background:#000}
 .btn small{display:block;color:var(--redup);font-size:12px}
@@ -49,33 +52,34 @@ input[type=range]{width:100%;min-height:40px;accent-color:var(--isi)}
 </style>
 <div class="app">
 <nav aria-label="Menu">
-<button type="button" class="btn" data-hal="ekspresi" aria-pressed="true">Ekspresi</button>
-<button type="button" class="btn" data-hal="kirim" aria-pressed="false">Foto</button>
+<button type="button" class="btn" data-hal="ekspresi" aria-pressed="true">Moods</button>
+<button type="button" class="btn" data-hal="kirim" aria-pressed="false">Photo</button>
 </nav>
 <main>
 <h1>meowmeow</h1>
 <div id="layar">
-<canvas id="k" width="128" height="64" role="img" aria-label="Kucing di layar"></canvas>
-<canvas id="c" width="128" height="64" aria-label="Foto yang kamu kirim" hidden></canvas>
+<canvas id="k" width="128" height="64" role="img" aria-label="Cat on the screen"></canvas>
+<canvas id="c" width="128" height="64" aria-label="The photo you sent" hidden></canvas>
 </div>
 <canvas id="dev" width="186" height="7" role="img" aria-label="Device meowmeow : Not Connected"></canvas>
+<canvas id="pesan" width="186" height="9" aria-hidden="true" hidden></canvas>
 <p id="st" role="status"></p>
 <section id="ekspresi">
 <div class="grid" id="tombol"></div>
 </section>
 <section id="kirim" hidden>
-<h2>Kirim foto</h2>
-<p>Pilih foto yang kontras, atur, lalu kirim. Tekan ekspresi untuk kembali ke kucing.</p>
-<input type="file" id="f" accept="image/*"><label class="btn tengah" for="f">Pilih foto</label>
+<h2>Send a photo</h2>
+<p>Pick a high-contrast photo, adjust it, then send it. Tap a mood to bring the cat back.</p>
+<input type="file" id="f" accept="image/*"><label class="btn tengah" for="f">Choose photo</label>
 <div id="edit" hidden>
-<canvas id="pv" width="128" height="64" aria-label="Pratinjau foto, geser untuk memindahkan"></canvas>
-<p>Geser fotonya untuk mengatur posisi.</p>
-<label for="zoom">Perkecil / perbesar</label>
+<canvas id="pv" width="128" height="64" aria-label="Photo preview, drag to move"></canvas>
+<p>Drag the photo to position it.</p>
+<label for="zoom">Zoom out / in</label>
 <input type="range" id="zoom" min="0.3" max="4" step="0.05" value="1">
 <div class="grid">
-<button type="button" class="btn tengah" id="putar">Putar 90°</button>
-<button type="button" class="btn tengah" id="ulang">Atur ulang</button>
-<button type="button" class="btn tengah lebar" id="kirimFoto">Kirim ke kucing</button>
+<button type="button" class="btn tengah" id="putar">Rotate 90°</button>
+<button type="button" class="btn tengah" id="ulang">Reset</button>
+<button type="button" class="btn tengah lebar" id="kirimFoto">Send to the cat</button>
 </div>
 </div>
 </section>
@@ -89,8 +93,8 @@ menu.forEach(m => m.onclick = () => menu.forEach(x => {
   $(x.dataset.hal).hidden = x !== m;
 }));
 // nama, ucapan di OLED
-const E = [['Santai',0,'meow~'],['Senang',1,'im happy!'],['Marah',2,'im angry!'],
-  ['Sedih',3,'im sad..'],['Tidur',4,'zzz..'],['Kaget',5,'whoa!'],['Goda',6,'meww <3']];
+const E = [['Chill',0,'meow~'],['Happy',1,'im happy!'],['Angry',2,'im angry!'],
+  ['Sad',3,'im sad..'],['Sleepy',4,'zzz..'],['Surprised',5,'whoa!'],['Flirty',6,'meww <3']];
 // ===== kucing: salinan cara gambar di sketch .ino =====
 // atas, bawah, miring, pupil, senyum, mulut, nunduk, wink
 const EKSPRESI = [[0,0,0,1.7,1,0,0,0],[0,.65,0,2,2,1.5,-1,0],[.3,.1,1,1.1,-1.2,0,.5,0],[.2,0,-1,2.4,-1.5,0,2,0],
@@ -192,8 +196,8 @@ function animasi(t) {
   badan({goyang: Math.sin(ekorFase)*ekor[1], lemas: ekor[2]});
   kepala(m, mood, Math.round(ky), kuping, kedip, t);
   let huruf = Math.floor((performance.now()-sejak)/90);
-  c.fillStyle = '#bfeaff'; c.font = '10px monospace'; c.textBaseline = 'top';
-  E[mood][2].split(' ').forEach((kata,i) => { c.fillText(kata.slice(0,Math.max(huruf,0)), 0, 13+i*10); huruf -= kata.length; });
+  c.fillStyle = '#bfeaff';
+  E[mood][2].split(' ').forEach((kata,i) => { tulis(c, kata.slice(0,Math.max(huruf,0)), 0, 14+i*10); huruf -= kata.length; });
   if (mood === 1 || mood === 6) [14,32,98,118].forEach((x,i) => {
     const naik = (Math.floor(t/80)+i*7)%24, y = 60-naik;
     if (i%2 === 0) { kotak(x-2,y-1,2,2); kotak(x+1,y-1,2,2); kotak(x-2,y,5,1); kotak(x-1,y+1,3,1); titik(x,y+2); }
@@ -210,8 +214,8 @@ const tombol = [-1,0,1,2,3,4,5,6].map(n => {
   const s = document.createElement('span'), w = document.createElement('canvas');
   w.width = 54; w.height = 64;
   w.setAttribute('aria-hidden', true);
-  s.textContent = n < 0 ? 'Ganti sendiri' : E[n][0];
-  if (n < 0) s.insertAdjacentHTML('beforeend', '<small>tiap 4 detik</small>');
+  s.textContent = n < 0 ? 'Auto switch' : E[n][0];
+  if (n < 0) s.insertAdjacentHTML('beforeend', '<small>every 4 seconds</small>');
   b.append(s, w);
   mini(w, Math.max(n, 0));
   b.onclick = () => pilih(n, b);
@@ -237,13 +241,13 @@ async function kirim(url, opsi, asal) {
   sibuk = true;
   kunci(true);
   asal.setAttribute('aria-busy', true);
-  $('st').textContent = 'Mengirim...';
+  say('Sending...');
   try {
     const r = await fetch(url, {...opsi, signal: AbortSignal.timeout(5000)});
     if (r.ok) return true;
-    $('st').textContent = 'Kucing menolak kiriman. Coba sekali lagi.';
+    say('The cat said no. Try again.');
   } catch (e) {
-    $('st').textContent = 'Belum ada jawaban. Cek Wi-Fi meowmeow, lalu coba lagi.';
+    say('No reply. Check the meowmeow Wi-Fi, then try again.');
   } finally {
     asal.removeAttribute('aria-busy');
     kunci(false);
@@ -255,7 +259,7 @@ async function kirim(url, opsi, asal) {
 async function pilih(n, asal) {
   if (!await kirim('/mood?m=' + n, {}, asal)) return;
   tampil(n, false);
-  $('st').textContent = n < 0 ? 'Kucing ganti ekspresi sendiri.' : 'Kucing sekarang: ' + E[n][0] + '.';
+  say(n < 0 ? 'The cat picks its own mood.' : 'The cat is now: ' + E[n][0] + '.');
 }
 
 // keadaan foto yang sedang diatur
@@ -311,14 +315,14 @@ $('f').onchange = () => {
   const alamat = URL.createObjectURL(file);
   img.onerror = () => {
     URL.revokeObjectURL(alamat);
-    $('st').textContent = 'Browser tidak bisa membuka file itu. Pilih JPG atau PNG.';
+    say('This file cannot be opened. Pick a JPG or PNG.');
   };
   img.onload = () => {
     URL.revokeObjectURL(alamat);
     foto = img;
     $('edit').hidden = false;
     aturUlang();
-    $('st').textContent = 'Atur fotonya, lalu tekan Kirim ke kucing.';
+    say('Adjust the photo, then send it.');
     pv.scrollIntoView({block: 'nearest'});
   };
   img.src = alamat;
@@ -351,22 +355,48 @@ $('kirimFoto').onclick = async () => {
   $('c').getContext('2d').putImageData(kirimanFoto, 0, 0);
   sudahKirim = true;
   tampil(-1, true);
-  $('st').textContent = 'Fotomu tampil di layar kucing.';
+  say('Your photo is on the screen.');
 };
 
-// status alat dengan huruf 8-bit (5x7), tanpa perlu internet
-const HURUF = {D:[30,17,17,17,17,17,30], C:[14,17,16,16,16,17,14], N:[17,25,21,19,17,17,17],
-  e:[0,0,14,17,31,16,14], v:[0,0,17,17,17,10,4], i:[4,0,12,4,4,4,14], c:[0,0,14,16,16,17,14],
-  m:[0,0,26,21,21,21,21], o:[0,0,14,17,17,17,14], w:[0,0,17,17,21,21,10], n:[0,0,22,25,17,17,17],
-  t:[8,8,28,8,8,9,6], d:[1,1,13,19,17,17,15], ':':[0,4,0,0,0,4,0]};
+// huruf 8-bit (5x7), tanpa perlu internet
+const HURUF = {
+  'A':[14,17,17,31,17,17,17], 'B':[30,17,17,30,17,17,30], 'C':[14,17,16,16,16,17,14], 'D':[30,17,17,17,17,17,30],
+  'E':[31,16,16,30,16,16,31], 'F':[31,16,16,30,16,16,16], 'G':[14,17,16,23,17,17,15], 'H':[17,17,17,31,17,17,17],
+  'I':[14,4,4,4,4,4,14], 'J':[7,2,2,2,2,18,12], 'K':[17,18,20,24,20,18,17], 'L':[16,16,16,16,16,16,31],
+  'M':[17,27,21,21,17,17,17], 'N':[17,25,21,19,17,17,17], 'O':[14,17,17,17,17,17,14], 'P':[30,17,17,30,16,16,16],
+  'Q':[14,17,17,17,21,18,13], 'R':[30,17,17,30,20,18,17], 'S':[15,16,16,14,1,1,30], 'T':[31,4,4,4,4,4,4],
+  'U':[17,17,17,17,17,17,14], 'V':[17,17,17,17,17,10,4], 'W':[17,17,17,21,21,21,10], 'X':[17,17,10,4,10,17,17],
+  'Y':[17,17,10,4,4,4,4], 'Z':[31,1,2,4,8,16,31], 'a':[0,0,14,1,15,17,15], 'b':[16,16,22,25,17,17,30],
+  'c':[0,0,14,16,16,17,14], 'd':[1,1,13,19,17,17,15], 'e':[0,0,14,17,31,16,14], 'f':[6,9,8,28,8,8,8],
+  'g':[0,15,17,17,15,1,14], 'h':[16,16,22,25,17,17,17], 'i':[4,0,12,4,4,4,14], 'j':[2,0,6,2,2,18,12],
+  'k':[16,16,18,20,24,20,18], 'l':[12,4,4,4,4,4,14], 'm':[0,0,26,21,21,21,21], 'n':[0,0,22,25,17,17,17],
+  'o':[0,0,14,17,17,17,14], 'p':[0,0,30,17,30,16,16], 'q':[0,0,13,19,15,1,1], 'r':[0,0,22,25,16,16,16],
+  's':[0,0,14,16,14,1,30], 't':[8,8,28,8,8,9,6], 'u':[0,0,17,17,17,19,13], 'v':[0,0,17,17,17,10,4],
+  'w':[0,0,17,17,21,21,10], 'x':[0,0,17,10,4,10,17], 'y':[0,0,17,17,15,1,14], 'z':[0,0,31,2,4,8,31],
+  '3':[31,2,4,2,1,17,14], '.':[0,0,0,0,0,12,12], ',':[0,0,0,0,12,4,8], ':':[0,12,12,0,12,12,0],
+  '!':[4,4,4,4,4,0,4], '-':[0,0,0,31,0,0,0], '~':[0,0,8,21,2,0,0], '<':[2,4,8,16,8,4,2]};
+function tulis(d, teks, x0, y0) {
+  [...teks].forEach((h,i) => (HURUF[h] || []).forEach((baris,y) => {
+    for (let x = 0; x < 5; x++) if (baris & (16 >> x)) d.fillRect(x0+i*6+x, y0+y, 1, 1);
+  }));
+}
+// teks di tengah, turun baris kalau lebih dari 31 huruf
+function tampil8bit(kanvas, teks, warna) {
+  const baris = teks.match(/.{1,31}(?= |$)/g)?.map(b => b.trim()) || [''];
+  kanvas.height = baris.length * 10 - 1;
+  const d = kanvas.getContext('2d');
+  d.fillStyle = warna;
+  baris.forEach((b,i) => tulis(d, b, Math.floor((kanvas.width - b.length*6 + 1) / 2), i*10));
+}
+function say(teks) {
+  if ($('st').textContent === teks) return;
+  $('st').textContent = teks;
+  $('pesan').hidden = !teks;
+  tampil8bit($('pesan'), teks, '#b4b4b4');
+}
 function statusAlat(ya) {
   const teks = 'Device meowmeow : ' + (ya ? 'Connected' : 'Not Connected');
-  const d = $('dev').getContext('2d');
-  d.clearRect(0,0,186,7);
-  d.fillStyle = ya ? '#ededed' : '#999';
-  [...teks].forEach((h,i) => (HURUF[h] || []).forEach((baris,y) => {
-    for (let x = 0; x < 5; x++) if (baris & (16 >> x)) d.fillRect(i*6+x, y, 1, 1);
-  }));
+  tampil8bit($('dev'), teks, ya ? '#ededed' : '#999');
   $('dev').setAttribute('aria-label', teks);
 }
 
@@ -379,13 +409,13 @@ async function cek() {
       tampil(d.m, d.foto);
       aturMood(d.mood);
       statusAlat(true);
-      if (!tersambung) $('st').textContent = '';
+      if (!tersambung) say('');
       tersambung = true;
     }
   } catch (e) {
     tersambung = false;
     statusAlat(false);
-    $('st').textContent = 'Cek Wi-Fi meowmeow.';
+    say('Check the meowmeow Wi-Fi.');
   }
   setTimeout(cek, 1000);
 }
