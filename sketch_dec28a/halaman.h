@@ -5,43 +5,41 @@ const char HALAMAN[] = R"HTML(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>meowmeow</title>
 <style>
-:root{color-scheme:dark;--teks:#ededed;--redup:#b4b4b4;--isi:#e6e6e6;--garis:rgb(255 255 255/.28)}
+:root{color-scheme:dark;--teks:#ededed;--redup:#b4b4b4;--isi:#e6e6e6;--garis:rgb(255 255 255/.4)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font:16px/1.45 system-ui,sans-serif;color:var(--teks);background:#181818 repeating-linear-gradient(100deg,#181818 0 60px,#303030 130px,#181818 210px) fixed}
+body{margin:0;font:16px/1.45 system-ui,sans-serif;color:var(--teks);background:#181818}
 .app{display:flex;min-height:100vh}
 nav{display:flex;flex-direction:column;gap:12px;padding:20px 10px;background:rgb(34 34 34/.55)}
 main{flex:1;width:100%;min-width:0;max-width:460px;margin:0 auto;padding:24px 16px}
 h1{margin:0;font-size:36px;line-height:1.05;letter-spacing:-.03em}
 h2{margin:24px 0 4px;font-size:20px}
 p{margin:0 0 12px;color:var(--redup)}
-#st{min-height:2.9em;margin:10px 0}
-#layar{aspect-ratio:2/1;margin-top:16px;background:#000;border:8px solid #2b2b2b;border-radius:20px;display:grid;place-items:center;text-align:center;overflow:hidden;font-family:ui-monospace,monospace}
+#st{min-height:1.45em;margin:8px 0 10px}
+#layar{margin-top:16px;padding:8px 0;background:#000;border:8px solid #2b2b2b;border-radius:20px;display:grid;place-items:center;overflow:hidden}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#layar canvas{width:92%;height:auto}
+#dev{width:100%;height:auto;margin-top:12px}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .lebar{grid-column:1/-1}
-.btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:10px 14px;font:500 15px system-ui,sans-serif;color:var(--teks);border:1px solid var(--garis);border-radius:12px;cursor:pointer;
-  background:linear-gradient(180deg,rgb(255 255 255/.13),rgb(255 255 255/.02) 55%,rgb(255 255 255/.05));
-  box-shadow:inset 0 1px 0 rgb(255 255 255/.28),inset 0 -1px 0 rgb(0 0 0/.3);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.btn canvas{flex:none;width:72px;height:60px;border-radius:6px;background:#000}
+.btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:10px 14px;font:500 15px system-ui,sans-serif;color:var(--teks);background:transparent;border:1px solid var(--garis);border-radius:8px;cursor:pointer;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.btn canvas{flex:none;width:54px;height:64px;border-radius:6px;background:#000}
 .btn small{display:block;color:var(--redup);font-size:12px}
 .btn[aria-pressed=true] small{color:#333}
 .tengah{justify-content:center}
-nav .btn{justify-content:center;min-width:64px;padding:8px;border-radius:99px;font-size:13px}
-@media(hover:hover){.btn:hover:not(:disabled,[aria-pressed=true]){border-color:rgb(255 255 255/.55);background-color:rgb(255 255 255/.08)}}
-.btn:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 4px rgb(0 0 0/.35)}
+nav .btn{justify-content:center;min-width:64px;padding:8px;font-size:13px}
+@media(hover:hover){.btn:hover:not(:disabled,[aria-pressed=true]){background:rgb(255 255 255/.07);border-color:rgb(255 255 255/.7)}}
+.btn:active:not(:disabled){transform:translateY(1px);background:rgb(255 255 255/.14)}
 .btn[aria-pressed=true]{background:var(--isi);border-color:var(--isi);color:#181818}
 .btn:disabled{cursor:wait;border-style:dashed}
-.btn:disabled:not([aria-pressed=true],[aria-busy=true]){color:#777}
+.btn:disabled:not([aria-pressed=true],[aria-busy=true]){color:#999}
 .btn[aria-busy=true]::after{content:"";position:absolute;right:6px;top:6px;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:putar .7s linear infinite}
 @keyframes putar{to{transform:rotate(360deg)}}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 input[type=range]{width:100%;min-height:40px;accent-color:var(--isi)}
 #pv{height:auto;aspect-ratio:2/1;background:#000;border-radius:10px;margin:12px 0;touch-action:none;cursor:move}
 .btn:focus-visible,input:focus-visible,input:focus-visible+.btn{outline:2px solid #fff;outline-offset:3px}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.btn:not([aria-pressed=true]){background-color:#2a2a2a}}
-@media(prefers-reduced-transparency:reduce){body{background:#181818}nav{background:#222}.btn:not([aria-pressed=true]){background:#2a2a2a;backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(prefers-contrast:more){:root{--garis:rgb(255 255 255/.65)}}
 @media(prefers-reduced-motion:reduce){.btn[aria-busy=true]::after{animation:none}}
 @media(max-width:600px){
@@ -60,7 +58,8 @@ input[type=range]{width:100%;min-height:40px;accent-color:var(--isi)}
 <canvas id="k" width="128" height="64" role="img" aria-label="Kucing di layar"></canvas>
 <canvas id="c" width="128" height="64" aria-label="Foto yang kamu kirim" hidden></canvas>
 </div>
-<p id="st" role="status">Menyambung ke kucing...</p>
+<canvas id="dev" width="186" height="7" role="img" aria-label="Device meowmeow : Not Connected"></canvas>
+<p id="st" role="status"></p>
 <section id="ekspresi">
 <div class="grid" id="tombol"></div>
 </section>
@@ -106,15 +105,12 @@ function garis(x0,y0,x1,y1) {
   const n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0), 1);
   for (let i = 0; i <= n; i++) titik(x0+(x1-x0)*i/n, y0+(y1-y0)*i/n);
 }
-function bulat(x,y,r,w=1,isi=true) {
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-    const d = Math.hypot(i,j);
-    if (isi ? d <= r+.4 : Math.abs(d-r) < .5) titik(x+i,y+j,w);
-  }
+function bulat(x,y,r,w=1) {
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++)
+    if (Math.hypot(i,j) <= r+.4) titik(x+i,y+j,w);
 }
 const sx = v => Math.round(64+(v-512)*.0715), sy = v => Math.round((v-95)*.0715);
 const jalur = (p,dx=0,dy=0) => p.slice(1).forEach((q,i) => garis(sx(p[i][0])+dx, sy(p[i][1])+dy, sx(q[0])+dx, sy(q[1])+dy));
-const hati = (x,y) => { bulat(x-3,y-2,3); bulat(x+3,y-2,3); for (let i = 0; i <= 7; i++) kotak(x-6+i, y-1+i, Math.max(13-2*i,1), 1); };
 
 function badan(s) {
   jalur([[435,595],[420,650],[395,750],[360,830],[350,900],[362,950]]);
@@ -162,26 +158,18 @@ function kepala(m,mood,ky,kuping,kedip,t) {
   }
   if (m[5] > .5) bulat(cx,y+4,Math.round(m[5]*.8));
 }
-function ikon(mood,x,y) {
-  if (mood === 0) { bulat(x-2,y+4,2); kotak(x,y-5,1,10); garis(x,y-5,x+4,y-2); }
-  else if (mood === 1) { bulat(x,y,7,1,false); kotak(x-3,y-3,2,2); kotak(x+2,y-3,2,2); garis(x-4,y+1,x-2,y+3); kotak(x-2,y+3,5,1); garis(x+2,y+3,x+4,y+1); }
-  else if (mood === 2) for (const i of [-1,1]) for (const j of [-1,1]) { kotak(i<0?x-7:x+3,y+j*2,5,1); kotak(x+i*3,j<0?y-6:y+2,1,5); }
-  else if (mood === 3) { bulat(x,y,8,1,false); garis(x-5,y-1,x-2,y-2); garis(x+2,y-2,x+5,y-1); garis(x-3,y+5,x-1,y+3); kotak(x-1,y+3,3,1); garis(x+1,y+3,x+3,y+5); }
-  else if (mood === 4) { bulat(x,y,7); bulat(x+4,y-2,6,0); }
-  else if (mood === 5) { kotak(x-1,y-7,3,9); kotak(x-1,y+4,3,3); }
-  else hati(x,y);
-}
 
-// gambar tombol: kepala saja, dipotong dari layar 128x64
+// gambar tombol: kucing utuh, dipotong dari layar 128x64
 const kanvasPenuh = document.createElement('canvas');
 kanvasPenuh.width = 128; kanvasPenuh.height = 64;
 function mini(tujuan,mood) {
   c = kanvasPenuh.getContext('2d');
   c.clearRect(0,0,128,64);
-  kepala(EKSPRESI[mood], mood, 0, KUPING[mood], 0, 0);
+  badan({goyang: 0, lemas: EKOR[mood][2]});
+  kepala(EKSPRESI[mood], mood, Math.round(EKSPRESI[mood][6]), KUPING[mood], 0, 0);
   const d = tujuan.getContext('2d');
-  d.clearRect(0,0,48,40);
-  d.drawImage(kanvasPenuh, 40,0,48,40, 0,0,48,40);
+  d.clearRect(0,0,54,64);
+  d.drawImage(kanvasPenuh, 38,0,54,64, 0,0,54,64);
 }
 
 // animasi layar utama
@@ -211,7 +199,6 @@ function animasi(t) {
     if (i%2 === 0) { kotak(x-2,y-1,2,2); kotak(x+1,y-1,2,2); kotak(x-2,y,5,1); kotak(x-1,y+1,3,1); titik(x,y+2); }
     else { const r = Math.floor(naik/4)%2+2; kotak(x-r,y,2*r+1,1); kotak(x,y-r,1,2*r+1); }
   });
-  ikon(mood, 107, 22+Math.round(Math.sin(fase)*2));
 }
 
 const tombol = [-1,0,1,2,3,4,5,6].map(n => {
@@ -221,7 +208,7 @@ const tombol = [-1,0,1,2,3,4,5,6].map(n => {
   b.setAttribute('aria-pressed', false);
   b.className = n < 0 ? 'btn lebar' : 'btn';
   const s = document.createElement('span'), w = document.createElement('canvas');
-  w.width = 48; w.height = 40;
+  w.width = 54; w.height = 64;
   w.setAttribute('aria-hidden', true);
   s.textContent = n < 0 ? 'Ganti sendiri' : E[n][0];
   if (n < 0) s.insertAdjacentHTML('beforeend', '<small>tiap 4 detik</small>');
@@ -367,6 +354,22 @@ $('kirimFoto').onclick = async () => {
   $('st').textContent = 'Fotomu tampil di layar kucing.';
 };
 
+// status alat dengan huruf 8-bit (5x7), tanpa perlu internet
+const HURUF = {D:[30,17,17,17,17,17,30], C:[14,17,16,16,16,17,14], N:[17,25,21,19,17,17,17],
+  e:[0,0,14,17,31,16,14], v:[0,0,17,17,17,10,4], i:[4,0,12,4,4,4,14], c:[0,0,14,16,16,17,14],
+  m:[0,0,26,21,21,21,21], o:[0,0,14,17,17,17,14], w:[0,0,17,17,21,21,10], n:[0,0,22,25,17,17,17],
+  t:[8,8,28,8,8,9,6], d:[1,1,13,19,17,17,15], ':':[0,4,0,0,0,4,0]};
+function statusAlat(ya) {
+  const teks = 'Device meowmeow : ' + (ya ? 'Connected' : 'Not Connected');
+  const d = $('dev').getContext('2d');
+  d.clearRect(0,0,186,7);
+  d.fillStyle = ya ? '#ededed' : '#999';
+  [...teks].forEach((h,i) => (HURUF[h] || []).forEach((baris,y) => {
+    for (let x = 0; x < 5; x++) if (baris & (16 >> x)) d.fillRect(i*6+x, y, 1, 1);
+  }));
+  $('dev').setAttribute('aria-label', teks);
+}
+
 // samakan ekspresi dengan alat tiap 1 detik
 let tersambung = false;
 async function cek() {
@@ -375,15 +378,18 @@ async function cek() {
     if (!sibuk) {
       tampil(d.m, d.foto);
       aturMood(d.mood);
-      if (!tersambung) $('st').textContent = d.foto ? 'Tersambung. Foto sedang tampil di kucing.' : 'Tersambung. Pilih ekspresi.';
+      statusAlat(true);
+      if (!tersambung) $('st').textContent = '';
       tersambung = true;
     }
   } catch (e) {
     tersambung = false;
-    $('st').textContent = 'Belum tersambung. Cek Wi-Fi meowmeow.';
+    statusAlat(false);
+    $('st').textContent = 'Cek Wi-Fi meowmeow.';
   }
   setTimeout(cek, 1000);
 }
+statusAlat(false);
 requestAnimationFrame(animasi);
 cek();
 </script>
