@@ -1,0 +1,382 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <WiFi.h>
+#include <WebServer.h>
+
+WebServer server(80);
+int pilihan = -1;        // -1 otomatis, 0-6 dipilih dari HP
+
+#define SDA_PIN 8
+#define SCL_PIN 9
+#define OLED_ADDR 0x3C
+#define TES_MOOD -1      // -1 berganti otomatis, 0-6 kunci satu ekspresi
+#define W SSD1306_WHITE
+#define K SSD1306_BLACK
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+
+struct Muka {
+  float atas;    // kelopak atas turun (0-1)
+  float bawah;   // kelopak bawah naik (0-1)
+  float miring;  // + marah, - sedih
+  float pupil;   // ukuran pupil
+  float senyum;  // + senyum, - cemberut
+  float mulut;   // bukaan mulut
+  float nunduk;  // kepala turun (piksel)
+  float wink;    // kedip sebelah (0-1)
+};
+
+const Muka EKSPRESI[] = {
+  {0.00, 0.00,  0.0, 1.7,  1.0, 0.0,  0.0, 0},  // 0 santai
+  {0.00, 0.65,  0.0, 2.0,  2.0, 1.5, -1.0, 0},  // 1 senang
+  {0.30, 0.10,  1.0, 1.1, -1.2, 0.0,  0.5, 0},  // 2 marah
+  {0.20, 0.00, -1.0, 2.4, -1.5, 0.0,  2.0, 0},  // 3 sedih
+  {1.00, 0.00,  0.0, 1.5,  0.5, 0.0,  2.0, 0},  // 4 tidur
+  {0.00, 0.00,  0.0, 2.8,  0.0, 2.5, -1.0, 0},  // 5 kaget
+  {0.10, 0.15,  0.0, 2.4,  2.0, 0.0,  0.0, 1},  // 6 goda
+};
+
+// ucapan dua baris untuk tiap ekspresi, maksimal 7 huruf per baris
+const char* UCAPAN[][2] = {
+  {"meow~", ""}, {"im", "happy!"}, {"im", "angry!"}, {"im", "sad.."},
+  {"zzz..", ""}, {"whoa!", ""}, {"meww", "<3"}
+};
+
+Muka m = EKSPRESI[0];
+int mood = 0;
+unsigned long lalu = 0, gantiMood = 0, gantiArah = 0, kedipMulai = 0;
+float kx = 0, ky = 0, kxT = 0, kyT = 0;     // gerak kepala
+float lx = 0, ly = 0, lxT = 0, lyT = 0;     // gerak pupil
+float fase = 0;
+
+float ikut(float v, float t, float laju, float dt) {
+  return v + (t - v) * (1.0f - exp(-laju * dt));
+}
+
+// koordinat gambar asli (1024x1024) diubah ke layar 128x64
+int sx(float ix) { return (int)round(64 + (ix - 512) * 0.0715f); }
+int sy(float iy) { return (int)round((iy - 95) * 0.0715f); }
+
+void garis(const int p[][2], int n, float dx, float dy) {
+  for (int i = 0; i < n - 1; i++)
+    display.drawLine(sx(p[i][0]) + round(dx), sy(p[i][1]) + round(dy),
+                     sx(p[i+1][0]) + round(dx), sy(p[i+1][1]) + round(dy), W);
+}
+
+// per ekspresi:       santai senang marah sedih tidur kaget goda
+const float EKOR_LAJU[] = {3.0, 8.0, 13.0, 1.2, 1.0, 0.5, 6.0};
+const float EKOR_AYUN[] = {2.5, 3.5,  4.0, 1.0, 0.8, 0.0, 3.5};
+const float EKOR_LEMAS[] = {0,  0,    0,   4.0, 2.0, -1.0, 0};
+const float KUPING[]    = {0.0, -0.5, 1.5, 3.0, 2.0, -1.0, 0.0};  // + turun
+float ekorLaju = 3, ekorAyun = 2.5, ekorLemas = 0, ekorFase = 0, kuping = 0;
+
+// garis telinga: makin ke ujung makin ikut bergerak
+void garisKuping(const int p[][2], int n, float dx, float dy) {
+  float kedut = (millis() % 2700 < 150) ? 1.5f : 0.0f;   // kedutan telinga kiri
+  int x0 = 0, y0 = 0;
+  for (int i = 0; i < n; i++) {
+    float bobot = constrain((300 - p[i][1]) / 200.0f, 0.0f, 1.0f);
+    float turun = kuping + (p[i][0] < 512 ? kedut : 0);
+    int x1 = sx(p[i][0]) + round(dx);
+    int y1 = sy(p[i][1]) + round(dy + bobot * turun);
+    if (i > 0) display.drawLine(x0, y0, x1, y1, W);
+    x0 = x1;
+    y0 = y1;
+  }
+}
+
+void hiasan() {                        // hati dan kilau saat senang atau goda
+  if (mood != 1 && mood != 6) return;
+  const int titik[] = {14, 32, 98, 118};
+  for (int i = 0; i < 4; i++) {
+    int naik = (millis() / 80 + i * 7) % 24;
+    int x = titik[i], y = 60 - naik;
+    if (i % 2 == 0) {                  // hati kecil
+      display.fillRect(x - 2, y - 1, 2, 2, W);
+      display.fillRect(x + 1, y - 1, 2, 2, W);
+      display.fillTriangle(x - 2, y, x + 2, y, x, y + 3, W);
+    } else {                           // kilau
+      int r = (naik / 4) % 2 + 2;
+      display.drawFastHLine(x - r, y, 2 * r + 1, W);
+      display.drawFastVLine(x, y - r, 2 * r + 1, W);
+    }
+  }
+}
+
+void badan(float goyang) {
+  const int kiri[][2] = {{435,595},{420,650},{395,750},{360,830},{350,900},{362,950}};
+  const int kanan[][2] = {{590,595},{605,650},{630,750},{670,830},{672,900},{662,950}};
+  const int paha1[][2] = {{410,785},{435,860},{442,955}};
+  const int paha2[][2] = {{615,785},{590,860},{582,955}};
+  const int kaki1[][2] = {{490,790},{495,955}};
+  const int kaki2[][2] = {{535,790},{525,955}};
+  const int lantai[][2] = {{250,957},{790,957}};
+  const int kalung[][2] = {{440,605},{510,620},{585,605}};
+  garis(kiri, 6, 0, 0);   garis(kanan, 6, 0, 0);
+  garis(paha1, 3, 0, 0);  garis(paha2, 3, 0, 0);
+  garis(kaki1, 2, 0, 0);  garis(kaki2, 2, 0, 0);
+  garis(lantai, 2, 0, 0); garis(kalung, 3, 0, 0);
+  display.fillCircle(sx(512), sy(652), 2, W);
+  display.drawPixel(sx(512), sy(652) + 1, K);
+
+  const int ekor[][2] = {{665,935},{730,925},{790,880},{815,800},{800,720},{780,680},{800,645},{855,630},
+    {860,590},{820,580},{775,610},{740,660},{735,720},{760,790},{755,840},{720,880},{672,895}};
+  for (int i = 0; i < 16; i++) {
+    float a = goyang * constrain((880 - ekor[i][1]) / 300.0f, 0.0f, 1.0f);
+    float b = goyang * constrain((880 - ekor[i+1][1]) / 300.0f, 0.0f, 1.0f);
+    float ta = ekorLemas * constrain((880 - ekor[i][1]) / 300.0f, 0.0f, 1.0f);
+    float tb = ekorLemas * constrain((880 - ekor[i+1][1]) / 300.0f, 0.0f, 1.0f);
+    display.drawLine(sx(ekor[i][0]) + round(a), sy(ekor[i][1]) + round(ta),
+                     sx(ekor[i+1][0]) + round(b), sy(ekor[i+1][1]) + round(tb), W);
+  }
+}
+
+// mata digambar per kolom supaya bentuknya bisa berubah bertahap
+void mata(int cx, int cy, bool kiri, float atas) {
+  for (int dx = -4; dx <= 4; dx++) {
+    float h = 4.0f * sqrt(1.0f - (dx * dx) / 22.0f);
+    float dalam = kiri ? dx : -dx;
+    float y0 = -h + atas * 8 + m.miring * (dalam + 4) * 0.4f * (m.miring > 0 ? 1 : 0)
+               - m.miring * (4 - dalam) * 0.4f * (m.miring < 0 ? 1 : 0);
+    float y1 = h - m.bawah * 8 * (1.0f - (dx * dx) / 30.0f);
+    if (y1 - y0 < 1) {                           // tertutup: tinggal garis
+      display.drawPixel(cx + dx, cy + round(constrain(y1, -2.0f, 2.0f)), W);
+      continue;
+    }
+    for (int y = round(y0); y <= round(y1); y++) {
+      float px = dx - lx, py = y - ly;
+      bool hitam = px * px + py * py <= m.pupil * m.pupil;
+      display.drawPixel(cx + dx, cy + y, hitam ? K : W);
+    }
+  }
+  if (atas < 0.4f && m.bawah < 0.4f)             // kilau mata
+    display.drawPixel(cx + round(lx) - 1, cy + round(ly) - 1, W);
+  int arah = kiri ? -1 : 1;                      // bulu mata
+  int yb = cy + round(atas * 3);
+  display.drawLine(cx + arah * 5, yb - 2, cx + arah * 6, yb - 4, W);
+}
+
+void kepala(float atas) {
+  const int luar[][2] = {{320,350},{320,270},{330,200},{345,105},{360,105},{405,185},{445,255},{475,300},
+    {550,300},{580,255},{620,185},{665,105},{680,105},{695,200},{705,290},{705,500},{670,540},{620,575},
+    {560,590},{460,590},{400,575},{350,540},{318,500},{320,350}};
+  const int kuping1[][2] = {{352,145},{395,240},{415,295},{375,335}};
+  const int kuping2[][2] = {{672,145},{628,240},{608,295},{650,335}};
+  garisKuping(luar, 24, kx, ky);
+  garisKuping(kuping1, 4, kx * 1.3f, ky);
+  garisKuping(kuping2, 4, kx * 1.3f, ky);
+
+  const int kumis[6][4] = {{245,445,330,455},{255,515,325,495},{295,570,340,535},
+                           {780,445,700,455},{775,515,700,498},{730,570,690,540}};
+  for (auto &k : kumis)
+    display.drawLine(sx(k[0]) + round(kx), sy(k[1]) + round(ky),
+                     sx(k[2]) + round(kx), sy(k[3]) + round(ky), W);
+
+  // wajah bergeser sedikit lebih jauh, jadi terlihat menoleh
+  float fx = kx * 1.6f, fy = ky * 1.3f;
+  int ey = sy(455) + round(fy);
+  mata(sx(410) + round(fx), ey, true, atas);
+  mata(sx(614) + round(fx), ey, false, max(atas, m.wink));
+
+  // air mata menetes di pipi saat sedih
+  if (mood == 3 && m.miring < -0.7f) {
+    for (int i = 0; i < 2; i++) {
+      int mx = sx(i == 0 ? 395 : 629) + round(fx);
+      int turun = (millis() / 90 + i * 6) % 12;
+      int my = ey + 7 + turun;
+      display.drawPixel(mx, my - 2, W);
+      display.fillRect(mx - 1, my - 1, 3, 2, W);
+      display.drawPixel(mx, my + 1, W);
+    }
+  }
+
+  int cx = sx(512) + round(fx);
+  int y = sy(510) + round(fy);
+  display.drawFastHLine(cx - 1, y, 3, W);        // hidung
+  for (int x = -4; x <= 4; x++) {
+    float s = sin(abs(x) / 4.0f * PI);           // bentuk mulut kucing
+    int t = y + 2 + round(m.senyum * s * 0.9f - (m.senyum < 0 ? m.senyum * (abs(x) / 4.0f) : 0));
+    display.drawPixel(cx + x, t, W);
+  }
+  if (m.mulut > 0.5f)
+    display.fillCircle(cx, y + 4, round(m.mulut * 0.8f), W);
+}
+
+void hati(int x, int y) {
+  display.fillCircle(x - 3, y - 2, 3, W);
+  display.fillCircle(x + 3, y - 2, 3, W);
+  display.fillTriangle(x - 6, y - 1, x + 6, y - 1, x, y + 6, W);
+}
+
+void emoji(int x, int y) {
+  switch (mood) {
+    case 0:                                        // not musik
+      display.fillCircle(x - 2, y + 4, 2, W);
+      display.drawFastVLine(x, y - 5, 10, W);
+      display.drawLine(x, y - 5, x + 4, y - 2, W);
+      break;
+    case 1:                                        // wajah senyum
+      display.drawCircle(x, y, 7, W);
+      display.fillRect(x - 3, y - 3, 2, 2, W);
+      display.fillRect(x + 2, y - 3, 2, 2, W);
+      display.drawLine(x - 4, y + 1, x - 2, y + 3, W);
+      display.drawFastHLine(x - 2, y + 3, 5, W);
+      display.drawLine(x + 2, y + 3, x + 4, y + 1, W);
+      break;
+    case 2:                                        // tanda marah
+      for (int i = -1; i <= 1; i += 2)
+        for (int j = -1; j <= 1; j += 2) {
+          display.drawFastHLine(i < 0 ? x - 7 : x + 3, y + j * 2, 5, W);
+          display.drawFastVLine(x + i * 3, j < 0 ? y - 6 : y + 2, 5, W);
+        }
+      break;
+    case 3:                                        // wajah sedih
+      display.drawCircle(x, y, 8, W);
+      display.drawLine(x - 5, y - 1, x - 2, y - 2, W);   // mata sayu
+      display.drawLine(x + 2, y - 2, x + 5, y - 1, W);
+      display.drawLine(x - 3, y + 5, x - 1, y + 3, W);   // mulut cemberut
+      display.drawFastHLine(x - 1, y + 3, 3, W);
+      display.drawLine(x + 1, y + 3, x + 3, y + 5, W);
+      break;
+    case 4:                                        // bulan sabit
+      display.fillCircle(x, y, 7, W);
+      display.fillCircle(x + 4, y - 2, 6, K);
+      break;
+    case 5:                                        // tanda seru
+      display.fillRect(x - 1, y - 7, 3, 9, W);
+      display.fillRect(x - 1, y + 4, 3, 3, W);
+      break;
+    case 6:                                        // hati
+      hati(x, y);
+      break;
+  }
+}
+
+void ucapan(unsigned long t) {
+  int huruf = t / 90;                              // muncul satu per satu
+  display.setTextColor(W);
+  for (int b = 0; b < 2; b++) {
+    display.setCursor(0, 14 + b * 10);
+    for (const char* c = UCAPAN[mood][b]; *c && huruf > 0; c++, huruf--)
+      display.print(*c);
+  }
+}
+
+uint8_t foto[1024];          // 128x64, 1 bit per piksel
+bool tampilFoto = false;
+
+//menambahkan ui ux di halaman.h
+
+#include "halaman.h"
+
+void terimaFoto() {
+  String d = server.arg("d");
+  if (d.length() != 2048) {
+    server.send(400, "text/plain", "Data foto salah");
+    return;
+  }
+  char dua[3] = {0, 0, 0};
+  for (int i = 0; i < 1024; i++) {
+    dua[0] = d[2 * i];
+    dua[1] = d[2 * i + 1];
+    foto[i] = strtol(dua, nullptr, 16);
+  }
+  tampilFoto = true;
+  display.clearDisplay();
+  display.drawBitmap(0, 0, foto, 128, 64, W);
+  display.display();
+  server.send(200, "text/plain", "OK");
+}
+
+void halaman() {
+  server.send(200, "text/html; charset=utf-8", HALAMAN);
+}
+
+void aturMood() {
+  if (server.hasArg("m")) {
+    pilihan = constrain((int)server.arg("m").toInt(), -1, 6);
+    tampilFoto = false;
+  }
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(200, "text/plain", "OK");
+}
+
+void setup() {
+  delay(500);
+  Wire.begin(SDA_PIN, SCL_PIN);
+  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
+    while (true) delay(1000);
+  }
+  randomSeed(micros());
+  lalu = millis();
+
+  WiFi.softAP("meowmeow", "meowmeowjuara1");
+  server.on("/", halaman);
+  server.on("/status", status);
+  server.on("/mood", aturMood);
+  server.on("/foto", HTTP_POST, terimaFoto);
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+  if (tampilFoto) return;   // foto tetap tampil sampai ekspresi dipilih
+  unsigned long now = millis();
+  if (now - lalu < 30) return;
+  float dt = min((now - lalu) / 1000.0f, 0.1f);
+  lalu = now;
+
+  if (now - gantiMood > 4000) {
+    mood = (mood + 1) % 7;
+    gantiMood = now;
+  }
+  if (TES_MOOD >= 0) mood = TES_MOOD;
+  if (pilihan >= 0) mood = pilihan;
+
+  if (now - gantiArah > 1600) {
+    gantiArah = now;
+    bool diam = (mood == 4 || mood == 5);
+    kxT = diam ? 0 : random(-2, 3);
+    kyT = random(-1, 2);
+    lxT = diam ? 0 : random(-2, 3);
+    lyT = diam ? 0 : random(-1, 2);
+  }
+
+  const Muka &t = EKSPRESI[mood];
+  float laju = 5;
+  m.atas   = ikut(m.atas,   t.atas,   laju, dt);
+  m.bawah  = ikut(m.bawah,  t.bawah,  laju, dt);
+  m.miring = ikut(m.miring, t.miring, laju, dt);
+  m.pupil  = ikut(m.pupil,  t.pupil,  laju, dt);
+  m.senyum = ikut(m.senyum, t.senyum, laju, dt);
+  m.mulut  = ikut(m.mulut,  t.mulut,  laju, dt);
+  m.nunduk = ikut(m.nunduk, t.nunduk, 3, dt);
+  m.wink   = ikut(m.wink,   t.wink,   8, dt);
+
+  fase += dt * (mood == 4 ? 1.5f : 3.0f);
+  if (fase > TWO_PI * 100) fase = 0;
+  kx = ikut(kx, kxT, 4, dt);
+  ky = ikut(ky, kyT * 0.5f + m.nunduk + sin(fase) * 0.6f, 6, dt);
+  lx = ikut(lx, lxT, 10, dt);
+  ly = ikut(ly, lyT, 10, dt);
+
+  // kedipan halus tiap 3,5 detik
+  if (now - kedipMulai > 3500) kedipMulai = now;
+  float kedip = 0;
+  if (now - kedipMulai < 250) kedip = sin(PI * (now - kedipMulai) / 250.0f);
+
+  display.clearDisplay();
+  ekorLaju  = ikut(ekorLaju,  EKOR_LAJU[mood],  3, dt);
+  ekorAyun  = ikut(ekorAyun,  EKOR_AYUN[mood],  3, dt);
+  ekorLemas = ikut(ekorLemas, EKOR_LEMAS[mood], 3, dt);
+  kuping    = ikut(kuping,    KUPING[mood],     6, dt);
+  ekorFase += dt * ekorLaju;
+  if (ekorFase > TWO_PI) ekorFase -= TWO_PI;
+  badan(sin(ekorFase) * ekorAyun);
+  kepala(max(m.atas, kedip));
+  ucapan(now - gantiMood);
+  hiasan();
+  emoji(107, 22 + round(sin(fase) * 2));
+  display.display();
+}
