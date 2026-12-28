@@ -1,6 +1,6 @@
 # meowmeow <3
 
-Kucing kecil di layar OLED, ditenagai ESP32. Dia berkedip, menggoyang ekor, menggerakkan telinga, dan ganti ekspresi. Kamu bisa mengaturnya dari HP, termasuk mengirim foto ke layarnya.
+Kucing kecil di layar OLED, menggunakan ESP32. Kucingnya bisa berkedip, menggoyang ekor, menggerakkan telinga, dan ganti ekspresi. Kalian juga bisa mengaturnya dari HP, termasuk mengirim foto ke layarnya.
 
 ## Fitur
 
