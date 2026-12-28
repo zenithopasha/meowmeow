@@ -27,7 +27,10 @@ button:disabled{cursor:wait;opacity:.6}
 h2{font-size:18px;margin:28px 0 4px}
 p{margin:0 0 12px}
 .pilih{display:block;text-align:center;line-height:34px}
-input{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+#pv{display:block;width:100%;height:auto;aspect-ratio:2/1;background:#000;border-radius:10px;margin-top:12px;touch-action:none;cursor:move}
+#zoom{width:100%;min-height:40px}
+#edit button{justify-content:center}
 input:focus-visible+.pilih,button:focus-visible{outline:3px solid #2d8fd0;outline-offset:2px}
 </style>
 <main>
@@ -39,8 +42,19 @@ input:focus-visible+.pilih,button:focus-visible{outline:3px solid #2d8fd0;outlin
 <p id="st" role="status">Menyambung ke kucing...</p>
 <div class="grid" id="tombol"></div>
 <h2>Kirim foto</h2>
-<p>Layarnya hitam putih dan kecil, jadi pilih foto yang kontras. Tekan ekspresi untuk kembali ke kucing.</p>
+<p>Pilih foto yang kontras, atur, lalu kirim. Tekan ekspresi untuk kembali ke kucing.</p>
 <input type="file" id="f" accept="image/*"><label class="pilih" for="f">Pilih foto</label>
+<div id="edit" hidden>
+<canvas id="pv" width="128" height="64" aria-label="Pratinjau foto, geser untuk memindahkan"></canvas>
+<p>Geser fotonya untuk mengatur posisi.</p>
+<label for="zoom">Perkecil / perbesar</label>
+<input type="range" id="zoom" min="0.3" max="4" step="0.05" value="1">
+<div class="grid">
+<button type="button" id="putar">Putar 90°</button>
+<button type="button" id="ulang">Atur ulang</button>
+<button type="button" id="kirimFoto" class="lebar">Kirim ke kucing</button>
+</div>
+</div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -62,7 +76,7 @@ const tombol = [-1,0,1,2,3,4,5,6].map(n => {
   return b;
 });
 
-function kunci(ya) { tombol.forEach(b => b.disabled = ya); $('f').disabled = ya; }
+function kunci(ya) { tombol.forEach(b => b.disabled = ya); $('f').disabled = ya; $('kirimFoto').disabled = ya; }
 
 // tampilkan keadaan yang sudah dikonfirmasi alat
 function tampil(n, foto) {
@@ -94,6 +108,52 @@ async function pilih(n) {
   $('st').textContent = n < 0 ? 'Kucing ganti ekspresi sendiri.' : 'Kucing sekarang: ' + E[n][0] + '.';
 }
 
+// keadaan foto yang sedang diatur
+let foto = null, putaran = 0, gx = 0, gy = 0, hasil = null, awal = null;
+const pv = $('pv'), g = pv.getContext('2d', {willReadFrequently: true});
+
+// gambar pratinjau persis seperti yang akan tampil di OLED
+function gambar() {
+  if (!foto) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 128, 64);
+  const miring = putaran % 2 === 1;
+  const lebar = miring ? foto.height : foto.width;
+  const tinggi = miring ? foto.width : foto.height;
+  const s = Math.max(128 / lebar, 64 / tinggi) * $('zoom').value;
+  const w = foto.width * s, h = foto.height * s;
+  g.translate(64 + gx, 32 + gy);
+  g.rotate(putaran * Math.PI / 2);
+  g.drawImage(foto, -w / 2, -h / 2, w, h);
+  const p = g.getImageData(0, 0, 128, 64);
+  const a = [];
+  for (let i = 0; i < 8192; i++)
+    a[i] = 0.3 * p.data[4*i] + 0.59 * p.data[4*i+1] + 0.11 * p.data[4*i+2];
+  for (let i = 0; i < 8192; i++) {
+    const baru = a[i] > 127 ? 255 : 0;
+    const sisa = (a[i] - baru) / 16;
+    const x = i % 128;
+    if (x < 127) a[i+1] += sisa * 7;
+    if (i < 8064) {
+      if (x > 0) a[i+127] += sisa * 3;
+      a[i+128] += sisa * 5;
+      if (x < 127) a[i+129] += sisa;
+    }
+    p.data[4*i] = p.data[4*i+1] = p.data[4*i+2] = baru;
+    p.data[4*i+3] = 255;
+  }
+  g.putImageData(p, 0, 0);
+  hasil = p;
+}
+
+function aturUlang() {
+  putaran = foto.height > foto.width ? 1 : 0;   // foto tegak langsung diputar
+  gx = 0; gy = 0;
+  $('zoom').value = 1;
+  gambar();
+}
+
 $('f').onchange = () => {
   const file = $('f').files[0];
   if (!file) return;
@@ -101,45 +161,46 @@ $('f').onchange = () => {
   const alamat = URL.createObjectURL(file);
   img.onerror = () => {
     URL.revokeObjectURL(alamat);
-    $('f').value = '';
     $('st').textContent = 'Browser tidak bisa membuka file itu. Pilih JPG atau PNG.';
   };
-  img.onload = async () => {
-    const k = document.createElement('canvas');
-    k.width = 128; k.height = 64;
-    const g = k.getContext('2d', {willReadFrequently: true});
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 128, 64);
-    const s = Math.min(128 / img.width, 64 / img.height);
-    const w = img.width * s, h = img.height * s;
-    g.drawImage(img, (128 - w) / 2, (64 - h) / 2, w, h);
+  img.onload = () => {
     URL.revokeObjectURL(alamat);
-    const p = g.getImageData(0, 0, 128, 64);
-    const a = [];
-    for (let i = 0; i < 8192; i++)
-      a[i] = 0.3 * p.data[4*i] + 0.59 * p.data[4*i+1] + 0.11 * p.data[4*i+2];
-    const bit = new Uint8Array(1024);
-    for (let i = 0; i < 8192; i++) {
-      const baru = a[i] > 127 ? 255 : 0;
-      const sisa = (a[i] - baru) / 16;
-      const x = i % 128;
-      if (x < 127) a[i+1] += sisa * 7;
-      if (i < 8064) {
-        if (x > 0) a[i+127] += sisa * 3;
-        a[i+128] += sisa * 5;
-        if (x < 127) a[i+129] += sisa;
-      }
-      if (baru) bit[i >> 3] |= 128 >> (i % 8);
-      p.data[4*i] = p.data[4*i+1] = p.data[4*i+2] = baru;
-    }
-    const hex = Array.from(bit, b => b.toString(16).padStart(2, '0')).join('');
-    $('f').value = '';
-    if (!await kirim('/foto', {method: 'POST', body: new URLSearchParams({d: hex})})) return;
-    $('c').getContext('2d').putImageData(p, 0, 0);
-    tampil(-1, true);
-    $('st').textContent = 'Fotomu tampil di layar kucing.';
+    foto = img;
+    $('edit').hidden = false;
+    aturUlang();
+    $('st').textContent = 'Atur fotonya, lalu tekan Kirim ke kucing.';
+    pv.scrollIntoView({block: 'nearest'});
   };
   img.src = alamat;
+  $('f').value = '';
+};
+
+$('zoom').oninput = gambar;
+$('putar').onclick = () => { putaran = (putaran + 1) % 4; gx = 0; gy = 0; gambar(); };
+$('ulang').onclick = aturUlang;
+
+pv.onpointerdown = e => { awal = {x: e.clientX, y: e.clientY}; pv.setPointerCapture(e.pointerId); };
+pv.onpointerup = pv.onpointercancel = () => awal = null;
+pv.onpointermove = e => {
+  if (!awal) return;
+  const skala = 128 / pv.clientWidth;
+  gx += (e.clientX - awal.x) * skala;
+  gy += (e.clientY - awal.y) * skala;
+  awal = {x: e.clientX, y: e.clientY};
+  gambar();
+};
+
+$('kirimFoto').onclick = async () => {
+  if (!hasil) return;
+  const kirimanFoto = hasil;
+  const bit = new Uint8Array(1024);
+  for (let i = 0; i < 8192; i++)
+    if (kirimanFoto.data[4*i]) bit[i >> 3] |= 128 >> (i % 8);
+  const hex = Array.from(bit, b => b.toString(16).padStart(2, '0')).join('');
+  if (!await kirim('/foto', {method: 'POST', body: new URLSearchParams({d: hex})})) return;
+  $('c').getContext('2d').putImageData(kirimanFoto, 0, 0);
+  tampil(-1, true);
+  $('st').textContent = 'Fotomu tampil di layar kucing.';
 };
 
 fetch('/status', {cache: 'no-store'}).then(r => r.json()).then(d => {
