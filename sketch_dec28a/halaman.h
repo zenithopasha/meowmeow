@@ -27,7 +27,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .lebar{grid-column:1/-1}
 .btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:10px 14px;font:500 15px var(--font);text-align:left;color:var(--teks);background:transparent;border:1px solid var(--garis);border-radius:8px;cursor:pointer;
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.btn canvas{flex:none;width:54px;height:64px;border-radius:6px;background:#000}
+.btn canvas{flex:none;width:54px;height:64px}
 .btn small{display:block;color:var(--redup);font-size:12px}
 .btn[aria-pressed=true] small{color:#333}
 .tengah{justify-content:center}
@@ -43,6 +43,18 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 input[type=range]{width:100%;min-height:40px;accent-color:var(--isi)}
 #pv{height:auto;aspect-ratio:2/1;background:#000;border-radius:10px;margin:12px 0;touch-action:none;cursor:move}
 .btn:focus-visible,input:focus-visible,input:focus-visible+.btn{outline:2px solid #fff;outline-offset:3px}
+/* tombol kaca; warna di belakang halaman membuat efek kacanya terlihat */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(60% 35% at 15% 55%,rgb(70 120 170/.55),transparent),
+  radial-gradient(55% 35% at 90% 75%,rgb(190 130 90/.45),transparent),
+  radial-gradient(70% 30% at 30% 95%,rgb(80 140 150/.4),transparent),#181818}
+body{background:none}
+html{background:#181818}
+.btn{border-radius:24px;border-color:rgb(255 255 255/.22);background:linear-gradient(160deg,rgb(255 255 255/.17),rgb(255 255 255/.05) 55%,rgb(255 255 255/.09));
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.35),inset 0 -1px 0 rgb(255 255 255/.08),0 8px 20px rgb(0 0 0/.25);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+.btn[aria-pressed=true]{color:#fff;border-color:rgb(255 255 255/.8);background:linear-gradient(160deg,rgb(255 255 255/.42),rgb(255 255 255/.2))}
+.btn[aria-pressed=true] small{color:#fff}
 @media(prefers-contrast:more){:root{--garis:rgb(255 255 255/.65)}}
 @media(prefers-reduced-motion:reduce){.btn[aria-busy=true]::after{animation:none}}
 @media(max-width:600px){
