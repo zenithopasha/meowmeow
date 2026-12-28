@@ -270,6 +270,12 @@ bool tampilFoto = false;
 
 #include "halaman.h"
 #include "font.h"
+#include "bg.h"
+
+void latar() {
+  server.sendHeader("Cache-Control", "max-age=86400");
+  server.send_P(200, "image/jpeg", (const char*)BG_JPG, sizeof(BG_JPG));
+}
 
 void terimaFoto() {
   String d = server.arg("d");
@@ -320,6 +326,7 @@ void setup() {
   WiFi.softAP("meowmeow", "meowmeowjuara1");
   server.on("/", halaman);
   server.on("/font.css", fontCss);
+  server.on("/bg.jpg", latar);
   server.on("/status", status);
   server.on("/mood", aturMood);
   server.on("/foto", HTTP_POST, terimaFoto);
