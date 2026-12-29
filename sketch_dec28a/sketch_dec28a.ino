@@ -439,6 +439,7 @@ void kirimBalikFoto() {
 #include "bg.h"
 #include "jaringan.h"
 #include "jam.h"
+#include "cuaca.h"
 
 void latar() {
   server.sendHeader("Cache-Control", "max-age=86400");
@@ -532,7 +533,8 @@ void setup() {
 
   wifiMulai();
   jamMulai();
-  server.on("/", halaman);
+  cuacaMulai();
+  server.on("/", halamanTabLengkap);
   server.on("/font.css", fontCss);
   server.on("/bg.jpg", latar);
   server.on("/status", status);
@@ -549,7 +551,24 @@ void loop() {
   server.handleClient();
   wifiLoop();
   jamLoop();
-  if (tampilFoto) return;   // foto tetap tampil sampai ekspresi dipilih
+  cuacaLoop();
+
+  static bool fotoTertutup = false;
+  if (tampilFoto) {
+    static unsigned long fotoTick = 0;
+    if (millis() - fotoTick >= 30) {
+      fotoTick = millis();
+      if (jamDilihat() || paksaJam) {
+        if (renderJamBuffer()) { display.display(); fotoTertutup = true; }
+      } else if (cuacaDilihat() || paksaCuaca) {
+        renderCuacaBuffer(); display.display(); fotoTertutup = true;
+      } else if (fotoTertutup) {
+        gambarFoto(); fotoTertutup = false;
+      }
+    }
+    return;   // foto tetap tampil sampai ekspresi dipilih
+  }
+  fotoTertutup = false;
   unsigned long now = millis();
   if (now - lalu < 30) return;
   float dt = min((now - lalu) / 1000.0f, 0.1f);
@@ -609,7 +628,24 @@ void loop() {
   float kedip = 0;
   if (now - kedipMulai < 250) kedip = sin(PI * (now - kedipMulai) / 250.0f);
 
-  if (gambarJam()) return;   // jam tampil saat menit berganti
+  int layarTarget = pilihLayarSekarang(elus || sedangManja);
+  if (layarTarget != layarLalu) {
+    mulaiGeserLayar();
+    layarLalu = layarTarget;
+  }
+
+  if (layarTarget == 1 && renderJamBuffer()) {
+    terapkanTransisi();
+    display.display();
+    return;
+  }
+  if (layarTarget == 2) {
+    renderCuacaBuffer();
+    terapkanTransisi();
+    display.display();
+    return;
+  }
+
   display.clearDisplay();
   ekorLaju  = ikut(ekorLaju,  EKOR_LAJU[mood],  3, dt);
   ekorAyun  = ikut(ekorAyun,  EKOR_AYUN[mood],  3, dt);
@@ -634,5 +670,7 @@ void loop() {
     hiasan();
     emoji(107, 22 + round(sin(fase) * 2));
   }
+  gambarHujanKucing();
+  terapkanTransisi();
   display.display();
 }
