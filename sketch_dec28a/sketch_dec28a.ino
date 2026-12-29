@@ -1,9 +1,17 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
+
+// ===== PILIH JENIS OLED: 1 = SH1106, 0 = SSD1306 =====
+#define PAKAI_SH1106 0
+
+#if PAKAI_SH1106
+  #include <Adafruit_SH110X.h>
+#else
+  #include <Adafruit_SSD1306.h>
+#endif
 
 WebServer server(80);
 Preferences simpanan;    // memori yang tetap ada walau alat dicabut
@@ -14,10 +22,24 @@ int tampilan = 0;        // 0 kucing, 1 mochi (mata robot), dipilih dari HP
 #define SCL_PIN 9
 #define OLED_ADDR 0x3C
 #define TES_MOOD -1      // -1 berganti otomatis, 0-6 kunci satu ekspresi
-#define W SSD1306_WHITE
-#define K SSD1306_BLACK
 
-Adafruit_SSD1306 display(128, 64, &Wire, -1);
+#if PAKAI_SH1106
+  #define W SH110X_WHITE
+  #define K SH110X_BLACK
+  Adafruit_SH1106G display(128, 64, &Wire, -1);
+#else
+  #define W SSD1306_WHITE
+  #define K SSD1306_BLACK
+  Adafruit_SSD1306 display(128, 64, &Wire, -1);
+#endif
+
+bool mulaiLayar() {
+#if PAKAI_SH1106
+  return display.begin(OLED_ADDR, true);
+#else
+  return display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
+#endif
+}
 
 struct Muka {
   float atas;    // kelopak atas turun (0-1)
@@ -492,7 +514,7 @@ void aturElus() {
 void setup() {
   delay(500);
   Wire.begin(SDA_PIN, SCL_PIN);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
+  if (!mulaiLayar()) {
     while (true) delay(1000);
   }
   muat();
