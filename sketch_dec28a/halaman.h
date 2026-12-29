@@ -20,6 +20,7 @@ p{margin:0 0 12px;color:var(--redup)}
 #st{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #pesan{width:100%;height:auto;margin:8px 0 0}
 #ekspresi{margin-top:16px}
+#gaya{margin-bottom:16px}
 #layar{margin-top:16px;padding:8px 0;background:#000;border:8px solid #2b2b2b;border-radius:20px;display:grid;place-items:center;overflow:hidden}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 #layar canvas{width:92%;height:auto}
@@ -41,12 +42,13 @@ nav .btn{justify-content:center;min-width:64px;padding:8px;font-size:13px}
 .btn[aria-busy=true]::after{content:"";position:absolute;right:6px;top:6px;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:putar .7s linear infinite}
 @keyframes putar{to{transform:rotate(360deg)}}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=text]{width:100%;min-height:48px;margin:4px 0 8px;padding:0 16px;font:16px var(--font);color:var(--teks);background:rgb(0 0 0/.3);border:1px solid var(--garis);border-radius:24px}
 input[type=range]{width:100%;min-height:40px;accent-color:var(--isi)}
 #pv{height:auto;aspect-ratio:2/1;background:#000;border-radius:10px;margin:12px 0;touch-action:none;cursor:move}
 .btn:focus-visible,input:focus-visible,input:focus-visible+.btn{outline:2px solid #fff;outline-offset:3px}
 /* tombol kaca; warna di belakang halaman membuat efek kacanya terlihat */
 body::before{content:"";position:fixed;inset:0;z-index:-1;
-  background:linear-gradient(rgb(0 0 0/.35),rgb(0 0 0/.35)),url(/bg.jpg?v=2) center/cover no-repeat #181818}
+  background:linear-gradient(rgb(0 0 0/.35),rgb(0 0 0/.35)),url(/bg.jpg?v=3) center/cover no-repeat #181818}
 body{background:none}
 html{background:#181818}
 .btn{border-radius:24px;border-color:rgb(255 255 255/.22);background:linear-gradient(160deg,rgb(255 255 255/.17),rgb(255 255 255/.05) 55%,rgb(255 255 255/.09));
@@ -75,11 +77,21 @@ html{background:#181818}
 <canvas id="pesan" width="186" height="9" aria-hidden="true" hidden></canvas>
 <p id="st" role="status"></p>
 <section id="ekspresi">
+<div class="grid" id="gaya" role="group" aria-label="Look">
+<button type="button" class="btn tengah" data-g="0" aria-pressed="false">Cat</button>
+<button type="button" class="btn tengah" data-g="1" aria-pressed="false">Mochi</button>
+</div>
 <div class="grid" id="tombol"></div>
+<h2><label for="teks">Say something</label></h2>
+<input type="text" id="teks" maxlength="15" placeholder="hi there" autocomplete="off">
+<div class="grid">
+<button type="button" class="btn tengah" id="ucapkan">Say it</button>
+<button type="button" class="btn tengah" id="bawaan">Default words</button>
+</div>
 </section>
 <section id="kirim" hidden>
 <h2>Send a photo</h2>
-<p>Pick a high-contrast photo, adjust it, then send it. Tap a mood to bring the cat back.</p>
+<p>Pick a high-contrast photo, adjust it, then send it. Tap a mood to bring <span class="nama">meow</span> back.</p>
 <input type="file" id="f" accept="image/*"><label class="btn tengah" for="f">Choose photo</label>
 <div id="edit" hidden>
 <canvas id="pv" width="128" height="64" aria-label="Photo preview, drag to move"></canvas>
@@ -89,7 +101,7 @@ html{background:#181818}
 <div class="grid">
 <button type="button" class="btn tengah" id="putar">Rotate 90°</button>
 <button type="button" class="btn tengah" id="ulang">Reset</button>
-<button type="button" class="btn tengah lebar" id="kirimFoto">Send to the cat</button>
+<button type="button" class="btn tengah lebar" id="kirimFoto">Send to <span class="nama">meow</span></button>
 </div>
 </div>
 </section>
@@ -173,22 +185,68 @@ function kepala(m,mood,ky,kuping,kedip,t) {
   if (m[5] > .5) bulat(cx,y+4,Math.round(m[5]*.8));
 }
 
+// ===== mochi: salinan cara gambar di sketch .ino =====
+const MATA_L = [30,32,32,28,32,34,30], MATA_T = [28,26,28,26,28,32,28];
+const UCAPAN_MOCHI = ['mochi~','mochi happy!','mochi angry!','mochi sad..','mochi zzz..','mochi!','mochi <3'];
+function mataMochi(m,l,t0,cx,cy,kiri,tutup) {
+  l = Math.round(l);
+  const t = Math.max(3, Math.round(t0*(1-tutup)));
+  const x = cx-Math.floor(l/2), y = cy-Math.floor(t/2), r = Math.min(10, Math.floor(t/2));
+  c.fillStyle = '#bfeaff'; c.beginPath(); c.roundRect(x,y,l,t,r); c.fill();
+  if (t <= 5) return;
+  c.globalCompositeOperation = 'destination-out';   // memotong, bukan mengecat hitam
+  const potong = Math.round(Math.abs(m[2])*13);
+  if (potong > 1) {
+    const dalam = kiri ? x+l : x, luar = kiri ? x : x+l;
+    c.beginPath(); c.moveTo(dalam,y); c.lineTo(luar,y); c.lineTo(m[2] > 0 ? dalam : luar, y+potong); c.fill();
+  }
+  const naik = Math.round(m[1]*t*.7);
+  if (naik > 4) { c.beginPath(); c.arc(cx, y+t+22-naik, 22.5, 0, 7); c.fill(); }
+  c.globalCompositeOperation = 'source-over';
+}
+function mulutMochi(m,cx,cy) {
+  c.fillStyle = '#bfeaff';
+  if (m[5] > .5) {
+    const tawa = m[4] > .5, r = Math.round(m[5]*(tawa ? 4 : 2));
+    bulat(cx,cy,r);
+    if (tawa) c.clearRect(cx-r,cy-r,2*r+1,r);
+    return;
+  }
+  for (let x = -8; x <= 8; x++) c.fillRect(cx+x, cy+Math.round(m[4]*2*(.5-x*x/64)), 1, 2);
+}
+function mochi(m,mood,l,t,dx,cy,kedip,waktu) {
+  const tutup = Math.max(m[0],kedip);
+  mataMochi(m,l,t,38+dx,cy,true,tutup);
+  mataMochi(m,l,t,90+dx,cy,false,Math.max(tutup,m[7]));
+  mulutMochi(m,64+dx,cy+23);
+  if (mood === 3 && m[2] < -.7) {
+    const turun = Math.floor(waktu/90)%8;
+    bulat(30+dx, cy+16+turun, 2); bulat(98+dx, cy+16+(turun+4)%8, 2);
+  }
+}
+
 // gambar tombol: kucing utuh, dipotong dari layar 128x64
 const kanvasPenuh = document.createElement('canvas');
 kanvasPenuh.width = 128; kanvasPenuh.height = 64;
 function mini(tujuan,mood) {
   c = kanvasPenuh.getContext('2d');
   c.clearRect(0,0,128,64);
-  badan({goyang: 0, lemas: EKOR[mood][2]});
-  kepala(EKSPRESI[mood], mood, Math.round(EKSPRESI[mood][6]), KUPING[mood], 0, 0);
   const d = tujuan.getContext('2d');
   d.clearRect(0,0,54,64);
+  if (gaya === 1) {
+    mochi(EKSPRESI[mood], mood, MATA_L[mood], MATA_T[mood], 0, 22, 0, 0);
+    d.drawImage(kanvasPenuh, 16,0,96,64, 0,14,54,36);
+    return;
+  }
+  badan({goyang: 0, lemas: EKOR[mood][2]});
+  kepala(EKSPRESI[mood], mood, Math.round(EKSPRESI[mood][6]), KUPING[mood], 0, 0);
   d.drawImage(kanvasPenuh, 38,0,54,64, 0,0,54,64);
 }
 
 // animasi layar utama
 let mood = 0, pilihan = -1, sejak = performance.now(), fase = 0, ekorFase = 0, ky = 0;
 let m = EKSPRESI[0].slice(), ekor = EKOR[0].slice(), kuping = 0, lalu = sejak;
+let gaya = 0, mataL = 30, mataT = 28;
 const ikut = (v,t,laju,dt) => v+(t-v)*(1-Math.exp(-laju*dt));
 function aturMood(n) { if (n !== mood) { mood = n; sejak = performance.now(); } }
 function animasi(t) {
@@ -203,17 +261,45 @@ function animasi(t) {
   const kedip = t%3500 < 250 ? Math.sin(Math.PI*(t%3500)/250) : 0;
   c = $('k').getContext('2d');
   c.clearRect(0,0,128,64);
+  mataL = ikut(mataL, MATA_L[mood], 6, dt);
+  mataT = ikut(mataT, MATA_T[mood], 6, dt);
+  let huruf = Math.floor((performance.now()-sejak)/90);
+  if (gaya === 1) {
+    mochi(m, mood, mataL, mataT, 0, 20+Math.round(Math.min(Math.max(ky,-3),3)), kedip, t);
+    const teks = ucap || UCAPAN_MOCHI[mood];
+    c.fillStyle = '#bfeaff';
+    tulis(c, teks.slice(0,Math.max(huruf,0)), 64-teks.length*3, 56);
+    return;
+  }
   badan({goyang: Math.sin(ekorFase)*ekor[1], lemas: ekor[2]});
   kepala(m, mood, Math.round(ky), kuping, kedip, t);
-  let huruf = Math.floor((performance.now()-sejak)/90);
   c.fillStyle = '#bfeaff';
-  E[mood][2].split(' ').forEach((kata,i) => { tulis(c, kata.slice(0,Math.max(huruf,0)), 0, 14+i*10); huruf -= kata.length; });
+  (ucap ? potong(ucap) : E[mood][2].split(' ')).forEach((kata,i) => { tulis(c, kata.slice(0,Math.max(huruf,0)), 0, 14+i*10); huruf -= kata.length; });
   if (mood === 1 || mood === 6) [14,32,98,118].forEach((x,i) => {
     const naik = (Math.floor(t/80)+i*7)%24, y = 60-naik;
     if (i%2 === 0) { kotak(x-2,y-1,2,2); kotak(x+1,y-1,2,2); kotak(x-2,y,5,1); kotak(x-1,y+1,3,1); titik(x,y+2); }
     else { const r = Math.floor(naik/4)%2+2; kotak(x-r,y,2*r+1,1); kotak(x,y-r,1,2*r+1); }
   });
 }
+
+let ucap = '';
+function potong(t) {
+  let p = 7, l = 7;
+  const s = t.lastIndexOf(' ', 7);
+  if (t.length > 7 && s > 0) { p = s; l = s + 1; }
+  return [t.slice(0, p), t.slice(l, l + 7)];
+}
+function aturUcap(t) { if (t !== ucap) { ucap = t; sejak = performance.now(); } }
+async function kirimUcap(t, asal) {
+  if (!await kirim('/ucap?t=' + encodeURIComponent(t), {}, asal)) return;
+  t = t.replace(/[^A-Za-z0-9 .,:!?~<-]/g, '').slice(0, 15).trim();
+  aturUcap(t);
+  tampil(pilihan, false);
+  say(t ? 'Sent to the screen.' : 'Back to the default words.');
+}
+$('ucapkan').onclick = () => kirimUcap($('teks').value, $('ucapkan'));
+$('bawaan').onclick = () => { $('teks').value = ''; kirimUcap('', $('bawaan')); };
+$('teks').onkeydown = e => { if (e.key === 'Enter' && !sibuk) $('ucapkan').click(); };
 
 const tombol = [-1,0,1,2,3,4,5,6].map(n => {
   const b = document.createElement('button');
@@ -233,19 +319,57 @@ const tombol = [-1,0,1,2,3,4,5,6].map(n => {
   return b;
 });
 
-function kunci(ya) { tombol.forEach(b => b.disabled = ya); $('f').disabled = ya; $('kirimFoto').disabled = ya; }
+const tombolGaya = document.querySelectorAll('#gaya .btn');
+// nama di teks halaman ikut tampilan yang dipilih
+const nama = () => gaya === 1 ? 'mochi' : 'meow';
+function tampilGaya(g) {
+  if (g !== gaya) { gaya = g; tombol.forEach(b => mini(b.lastChild, Math.max(+b.dataset.m, 0))); }
+  tombolGaya.forEach(b => b.setAttribute('aria-pressed', +b.dataset.g === g));
+  document.querySelectorAll('.nama').forEach(x => x.textContent = nama());
+}
+tombolGaya.forEach(b => b.onclick = async () => {
+  const g = +b.dataset.g;
+  if (!await kirim('/tampilan?g=' + g, {}, b)) return;
+  tampilGaya(g);
+  tampil(pilihan, false);
+  say('Look: ' + b.textContent + '.');
+});
+
+function kunci(ya) { tombolGaya.forEach(b => b.disabled = ya); tombol.forEach(b => b.disabled = ya); $('f').disabled = ya; $('kirimFoto').disabled = ya; $('ucapkan').disabled = ya; $('bawaan').disabled = ya; }
 
 // tampilkan keadaan yang sudah dikonfirmasi alat
 function tampil(n, foto) {
   pilihan = n;
   tombol.forEach(x => x.setAttribute('aria-pressed', !foto && +x.dataset.m === n));
   // foto hanya bisa ditampilkan kalau dikirim dari halaman ini
+  if (foto && !sudahKirim) ambilFoto();
   const adaFoto = foto && sudahKirim;
   $('c').hidden = !adaFoto;
   $('k').hidden = adaFoto;
   if (n >= 0) aturMood(n);
 }
-let sudahKirim = false, sibuk = false;
+let sudahKirim = false, sibuk = false, mengambil = false;
+
+// ambil foto yang tersimpan di alat, misalnya setelah dicabut lalu dinyalakan lagi
+async function ambilFoto() {
+  if (mengambil) return;
+  mengambil = true;
+  try {
+    const r = await fetch('/foto', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    const hex = await r.text();
+    if (r.ok && hex.length === 2048) {
+      const g = $('c').getContext('2d'), p = g.createImageData(128,64);
+      for (let i = 0; i < 8192; i++) {
+        const nyala = parseInt(hex.substr((i >> 3)*2, 2), 16) & (128 >> (i % 8));
+        p.data[4*i] = p.data[4*i+1] = p.data[4*i+2] = nyala ? 255 : 0;
+        p.data[4*i+3] = 255;
+      }
+      g.putImageData(p, 0, 0);
+      sudahKirim = true;
+    }
+  } catch (e) {}                 // dicoba lagi pada pengecekan status berikutnya
+  mengambil = false;
+}
 
 async function kirim(url, opsi, asal) {
   sibuk = true;
@@ -255,7 +379,7 @@ async function kirim(url, opsi, asal) {
   try {
     const r = await fetch(url, {...opsi, signal: AbortSignal.timeout(5000)});
     if (r.ok) return true;
-    say('The cat said no. Try again.');
+    say(nama() + ' said no. Try again.');
   } catch (e) {
     say('No reply. Check the meowmeow Wi-Fi, then try again.');
   } finally {
@@ -269,7 +393,7 @@ async function kirim(url, opsi, asal) {
 async function pilih(n, asal) {
   if (!await kirim('/mood?m=' + n, {}, asal)) return;
   tampil(n, false);
-  say(n < 0 ? 'The cat picks its own mood.' : 'The cat is now: ' + E[n][0] + '.');
+  say(n < 0 ? nama() + ' picks its own mood.' : nama() + (gaya === 1 ? ' ' : ' is ') + E[n][0].toLowerCase() + '.');
 }
 
 // keadaan foto yang sedang diatur
@@ -383,6 +507,9 @@ const HURUF = {
   'o':[0,0,14,17,17,17,14], 'p':[0,0,30,17,30,16,16], 'q':[0,0,13,19,15,1,1], 'r':[0,0,22,25,16,16,16],
   's':[0,0,14,16,14,1,30], 't':[8,8,28,8,8,9,6], 'u':[0,0,17,17,17,19,13], 'v':[0,0,17,17,17,10,4],
   'w':[0,0,17,17,21,21,10], 'x':[0,0,17,10,4,10,17], 'y':[0,0,17,17,15,1,14], 'z':[0,0,31,2,4,8,31],
+  '0':[14,17,19,21,25,17,14], '1':[4,12,4,4,4,4,14], '2':[14,17,1,2,4,8,31], '4':[2,6,10,18,31,2,2],
+  '5':[31,16,30,1,1,17,14], '6':[6,8,16,30,17,17,14], '7':[31,1,2,4,8,8,8], '8':[14,17,17,14,17,17,14],
+  '9':[14,17,17,15,1,2,12], '?':[14,17,1,2,4,0,4],
   '3':[31,2,4,2,1,17,14], '.':[0,0,0,0,0,12,12], ',':[0,0,0,0,12,4,8], ':':[0,12,12,0,12,12,0],
   '!':[4,4,4,4,4,0,4], '-':[0,0,0,31,0,0,0], '~':[0,0,8,21,2,0,0], '<':[2,4,8,16,8,4,2]};
 function tulis(d, teks, x0, y0) {
@@ -416,8 +543,10 @@ async function cek() {
   if (!sibuk) try {
     const d = await (await fetch('/status', {cache: 'no-store', signal: AbortSignal.timeout(3000)})).json();
     if (!sibuk) {
+      tampilGaya(d.g);
       tampil(d.m, d.foto);
       aturMood(d.mood);
+      aturUcap(d.u || '');
       statusAlat(true);
       if (!tersambung) say('');
       tersambung = true;
@@ -437,6 +566,6 @@ cek();
 
 // memberi tahu halaman web kondisi alat
 void status() {
-  String j = "{\"m\":" + String(pilihan) + ",\"mood\":" + String(mood) + ",\"foto\":" + (tampilFoto ? "true" : "false") + "}";
+  String j = "{\"m\":" + String(pilihan) + ",\"mood\":" + String(mood) + ",\"g\":" + String(tampilan) + ",\"u\":\"" + teksKu + "\",\"foto\":" + (tampilFoto ? "true" : "false") + "}";
   server.send(200, "application/json", j);
 }
