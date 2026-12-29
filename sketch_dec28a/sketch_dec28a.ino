@@ -3,9 +3,12 @@
 #include <Adafruit_SSD1306.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Preferences.h>
 
 WebServer server(80);
+Preferences simpanan;    // memori yang tetap ada walau alat dicabut
 int pilihan = -1;        // -1 otomatis, 0-6 dipilih dari HP
+int tampilan = 0;        // 0 kucing, 1 mochi (mata robot), dipilih dari HP
 
 #define SDA_PIN 8
 #define SCL_PIN 9
@@ -263,8 +266,111 @@ void ucapan(unsigned long t) {
   }
 }
 
+// ===== tampilan mochi: dua mata besar, gerakannya ikut nilai di m =====
+// per ekspresi:       santai senang marah sedih tidur kaget goda
+const float MATA_L[] = {30, 32, 32, 28, 32, 34, 30};  // lebar
+const float MATA_T[] = {28, 26, 28, 26, 28, 32, 28};  // tinggi
+const char* UCAPAN_MOCHI[] = {"mochi~", "mochi happy!", "mochi angry!", "mochi sad..",
+                              "mochi zzz..", "mochi!", "mochi <3"};
+float mataL = 30, mataT = 28;
+
+void mataMochi(int cx, int cy, bool kiri, float tutup) {
+  int l = round(mataL);
+  int t = max(3, (int)round(mataT * (1.0f - tutup)));
+  int x = cx - l / 2, y = cy - t / 2;
+  display.fillRoundRect(x, y, l, t, min(10, t / 2), W);
+  if (t <= 5) return;                             // terpejam: tinggal garis
+
+  int potong = round(fabs(m.miring) * 13);        // kelopak miring
+  if (potong > 1) {
+    int dalam = kiri ? x + l : x - 1;
+    int luar  = kiri ? x - 1 : x + l;
+    int ujung = m.miring > 0 ? dalam : luar;      // marah: dalam, sedih: luar
+    display.fillTriangle(dalam, y - 1, luar, y - 1, ujung, y + potong, K);
+  }
+  int naik = round(m.bawah * t * 0.7f);           // pipi naik: mata jadi ^ ^
+  if (naik > 4) display.fillCircle(cx, y + t + 22 - naik, 22, K);
+}
+
+// mulut: lengkung ikut m.senyum, terbuka ikut m.mulut
+void mulutMochi(int cx, int cy) {
+  if (m.mulut > 0.5f) {
+    bool tawa = m.senyum > 0.5f;                  // tawa: setengah lingkaran, kaget: bulat
+    int r = round(m.mulut * (tawa ? 4.0f : 2.0f));
+    display.fillCircle(cx, cy, r, W);
+    if (tawa) display.fillRect(cx - r, cy - r, 2 * r + 1, r, K);
+    return;
+  }
+  int lama = 0;
+  for (int x = -8; x <= 8; x++) {
+    int y = cy + round(m.senyum * 2.0f * (0.5f - (x * x) / 64.0f));
+    if (x > -8) {
+      display.drawLine(cx + x - 1, lama, cx + x, y, W);
+      display.drawLine(cx + x - 1, lama + 1, cx + x, y + 1, W);   // tebal 2 piksel
+    }
+    lama = y;
+  }
+}
+
+void mochi(float kedip, unsigned long t) {
+  int dx = round(kx * 2 + lx);
+  int cy = 20 + round(constrain(ky + ly, -3.0f, 3.0f));
+  float tutup = max(m.atas, kedip);
+  mataMochi(38 + dx, cy, true, tutup);
+  mataMochi(90 + dx, cy, false, max(tutup, m.wink));
+
+  mulutMochi(64 + dx, cy + 23);
+
+  if (mood == 3 && m.miring < -0.7f) {            // air mata
+    int turun = (t / 90) % 8;
+    display.fillCircle(30 + dx, cy + 16 + turun, 2, W);
+    display.fillCircle(98 + dx, cy + 16 + (turun + 4) % 8, 2, W);
+  }
+
+  // ucapan di bawah tengah, muncul satu per satu
+  const char* teks = UCAPAN_MOCHI[mood];
+  int huruf = (t - gantiMood) / 90;
+  display.setTextColor(W);
+  display.setCursor(64 - (int)strlen(teks) * 3, 56);
+  for (const char* c = teks; *c && huruf > 0; c++, huruf--) display.print(*c);
+}
+
 uint8_t foto[1024];          // 128x64, 1 bit per piksel
 bool tampilFoto = false;
+
+// simpan pilihan terakhir (dipanggil hanya saat ada perintah dari HP)
+void simpan() {
+  simpanan.putInt("pilihan", pilihan);
+  simpanan.putInt("tampilan", tampilan);
+  simpanan.putBool("adaFoto", tampilFoto);
+}
+
+void gambarFoto() {
+  display.clearDisplay();
+  display.drawBitmap(0, 0, foto, 128, 64, W);
+  display.display();
+}
+
+// kembalikan keadaan terakhir saat alat dinyalakan
+void muat() {
+  simpanan.begin("meowmeow", false);
+  pilihan = constrain((int)simpanan.getInt("pilihan", -1), -1, 6);
+  tampilan = constrain((int)simpanan.getInt("tampilan", 0), 0, 1);
+  tampilFoto = simpanan.getBool("adaFoto", false) && simpanan.getBytes("foto", foto, sizeof(foto)) == sizeof(foto);
+  if (tampilFoto) gambarFoto();
+}
+
+// halaman web mengambil foto yang tersimpan untuk pratinjau
+void kirimBalikFoto() {
+  String hex;
+  hex.reserve(2048);
+  char dua[3];
+  for (int i = 0; i < 1024; i++) {
+    snprintf(dua, sizeof(dua), "%02x", foto[i]);
+    hex += dua;
+  }
+  server.send(200, "text/plain", hex);
+}
 
 //menambahkan ui ux di halaman.h
 
@@ -290,9 +396,9 @@ void terimaFoto() {
     foto[i] = strtol(dua, nullptr, 16);
   }
   tampilFoto = true;
-  display.clearDisplay();
-  display.drawBitmap(0, 0, foto, 128, 64, W);
-  display.display();
+  gambarFoto();
+  simpanan.putBytes("foto", foto, sizeof(foto));
+  simpan();
   server.send(200, "text/plain", "OK");
 }
 
@@ -309,8 +415,18 @@ void aturMood() {
   if (server.hasArg("m")) {
     pilihan = constrain((int)server.arg("m").toInt(), -1, 6);
     tampilFoto = false;
+    simpan();
   }
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(200, "text/plain", "OK");
+}
+
+void aturTampilan() {
+  if (server.hasArg("g")) {
+    tampilan = constrain((int)server.arg("g").toInt(), 0, 1);
+    tampilFoto = false;
+    simpan();
+  }
   server.send(200, "text/plain", "OK");
 }
 
@@ -320,6 +436,7 @@ void setup() {
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
     while (true) delay(1000);
   }
+  muat();
   randomSeed(micros());
   lalu = millis();
 
@@ -329,7 +446,9 @@ void setup() {
   server.on("/bg.jpg", latar);
   server.on("/status", status);
   server.on("/mood", aturMood);
+  server.on("/tampilan", aturTampilan);
   server.on("/foto", HTTP_POST, terimaFoto);
+  server.on("/foto", HTTP_GET, kirimBalikFoto);
   server.begin();
 }
 
@@ -387,10 +506,17 @@ void loop() {
   kuping    = ikut(kuping,    KUPING[mood],     6, dt);
   ekorFase += dt * ekorLaju;
   if (ekorFase > TWO_PI) ekorFase -= TWO_PI;
-  badan(sin(ekorFase) * ekorAyun);
-  kepala(max(m.atas, kedip));
-  ucapan(now - gantiMood);
-  hiasan();
-  emoji(107, 22 + round(sin(fase) * 2));
+  mataL = ikut(mataL, MATA_L[mood], 6, dt);
+  mataT = ikut(mataT, MATA_T[mood], 6, dt);
+  if (tampilan == 1) {
+    mochi(kedip, now);
+    emoji(119, 9);
+  } else {
+    badan(sin(ekorFase) * ekorAyun);
+    kepala(max(m.atas, kedip));
+    ucapan(now - gantiMood);
+    hiasan();
+    emoji(107, 22 + round(sin(fase) * 2));
+  }
   display.display();
 }
