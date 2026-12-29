@@ -437,6 +437,8 @@ void kirimBalikFoto() {
 #include "halaman.h"
 #include "font.h"
 #include "bg.h"
+#include "jaringan.h"
+#include "jam.h"
 
 void latar() {
   server.sendHeader("Cache-Control", "max-age=86400");
@@ -462,8 +464,15 @@ void terimaFoto() {
   server.send(200, "text/plain", "OK");
 }
 
+// halaman utama, ditambah tombol Clock kalau belum ada
 void halaman() {
-  server.send_P(200, "text/html; charset=utf-8", HALAMAN);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/html; charset=utf-8", "");
+  server.sendContent_P(HALAMAN);
+  server.sendContent("<script>if(!document.querySelector('a[href=\"/jam\"]'))"
+    "document.querySelector('nav').insertAdjacentHTML('beforeend',"
+    "'<a class=\"btn\" href=\"/jam\" style=\"text-decoration:none\">Clock</a>')</script>");
+  server.sendContent("");
 }
 
 void fontCss() {
@@ -521,7 +530,8 @@ void setup() {
   randomSeed(micros());
   lalu = millis();
 
-  WiFi.softAP("meowmeow", "meowmeowjuara1");
+  wifiMulai();
+  jamMulai();
   server.on("/", halaman);
   server.on("/font.css", fontCss);
   server.on("/bg.jpg", latar);
@@ -537,6 +547,8 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  wifiLoop();
+  jamLoop();
   if (tampilFoto) return;   // foto tetap tampil sampai ekspresi dipilih
   unsigned long now = millis();
   if (now - lalu < 30) return;
@@ -597,6 +609,7 @@ void loop() {
   float kedip = 0;
   if (now - kedipMulai < 250) kedip = sin(PI * (now - kedipMulai) / 250.0f);
 
+  if (gambarJam()) return;   // jam tampil saat menit berganti
   display.clearDisplay();
   ekorLaju  = ikut(ekorLaju,  EKOR_LAJU[mood],  3, dt);
   ekorAyun  = ikut(ekorAyun,  EKOR_AYUN[mood],  3, dt);

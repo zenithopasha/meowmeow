@@ -68,6 +68,7 @@ html{background:#181818}
 <nav aria-label="Menu">
 <button type="button" class="btn" data-hal="ekspresi" aria-pressed="true">Moods</button>
 <button type="button" class="btn" data-hal="kirim" aria-pressed="false">Photo</button>
+<a class="btn" href="/wifi" style="text-decoration:none">WiFi</a>
 </nav>
 <main>
 <div id="layar">
@@ -110,7 +111,7 @@ html{background:#181818}
 </div>
 <script>
 const $ = id => document.getElementById(id);
-const menu = document.querySelectorAll('nav .btn');
+const menu = document.querySelectorAll('nav button');
 menu.forEach(m => m.onclick = () => menu.forEach(x => {
   x.setAttribute('aria-pressed', x === m);
   $(x.dataset.hal).hidden = x !== m;
@@ -434,7 +435,7 @@ async function kirim(url, opsi, asal) {
     if (r.ok) return true;
     say(nama() + ' said no. Try again.');
   } catch (e) {
-    say('No reply. Check the meowmeow Wi-Fi, then try again.');
+    say('No reply. Check the Meowmochi Wi-Fi, then try again.');
   } finally {
     asal.removeAttribute('aria-busy');
     kunci(false);
@@ -607,7 +608,7 @@ async function cek() {
   } catch (e) {
     tersambung = false;
     statusAlat(false);
-    say('Check the meowmeow Wi-Fi.');
+      say('Check the Meowmochi Wi-Fi.');
   }
   setTimeout(cek, 1000);
 }
