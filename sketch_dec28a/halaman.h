@@ -24,6 +24,7 @@ p{margin:0 0 12px;color:var(--redup)}
 #layar{margin-top:16px;padding:8px 0;background:#000;border:8px solid #2b2b2b;border-radius:20px;display:grid;place-items:center;overflow:hidden}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 #layar canvas{width:92%;height:auto}
+#k{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #dev{width:100%;height:auto;margin-top:12px}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .lebar{grid-column:1/-1}
@@ -82,8 +83,8 @@ html{background:#181818}
 <button type="button" class="btn tengah" data-g="1" aria-pressed="false">Mochi</button>
 </div>
 <div class="grid" id="tombol"></div>
-<h2><label for="teks">Say something</label></h2>
-<input type="text" id="teks" maxlength="15" placeholder="hi there" autocomplete="off">
+<h2><label for="teks">Meow something</label></h2>
+<input type="text" id="teks" maxlength="15" placeholder="meow~" autocomplete="off">
 <div class="grid">
 <button type="button" class="btn tengah" id="ucapkan">Say it</button>
 <button type="button" class="btn tengah" id="bawaan">Default words</button>
@@ -158,7 +159,7 @@ function mata(m,cx,cy,kiri,atas) {
     const y0 = -h + atas*8 + (m[2]>0 ? m[2]*(dalam+4)*.4 : 0) - (m[2]<0 ? m[2]*(4-dalam)*.4 : 0);
     const y1 = h - m[1]*8*(1-dx*dx/30);
     if (y1-y0 < 1) { titik(cx+dx, cy+Math.round(Math.min(Math.max(y1,-2),2))); continue; }
-    for (let y = Math.round(y0); y <= Math.round(y1); y++) titik(cx+dx, cy+y, dx*dx+y*y <= m[3]*m[3] ? 0 : 1);
+    for (let y = Math.round(y0); y <= Math.round(y1); y++) titik(cx+dx, cy+y, (dx-lirikX)**2+(y-lirikY)**2 <= m[3]*m[3] ? 0 : 1);
   }
   if (atas < .4 && m[1] < .4) titik(cx-1, cy-1);
   const a = kiri ? -1 : 1, yb = cy+Math.round(atas*3);
@@ -171,12 +172,13 @@ function kepala(m,mood,ky,kuping,kedip,t) {
   for (const k of [[245,445,330,455],[255,515,325,495],[295,570,340,535],[780,445,700,455],[775,515,700,498],[730,570,690,540]])
     garis(sx(k[0]), sy(k[1])+ky, sx(k[2]), sy(k[3])+ky);
   const ey = sy(455)+Math.round(ky), atas = Math.max(m[0],kedip);
-  mata(m,sx(410),ey,true,atas); mata(m,sx(614),ey,false,Math.max(atas,m[7]));
+  const fx = Math.round(lirikX*1.5);
+  mata(m,sx(410)+fx,ey,true,atas); mata(m,sx(614)+fx,ey,false,Math.max(atas,m[7]));
   if (mood === 3) for (let i = 0; i < 2; i++) {
     const x = sx(i ? 629 : 395), y = ey+7+(Math.floor(t/90)+i*6)%12;
     titik(x,y-2); kotak(x-1,y-1,3,2); titik(x,y+1);
   }
-  const cx = sx(512), y = sy(510)+Math.round(ky);
+  const cx = sx(512)+fx, y = sy(510)+Math.round(ky);
   kotak(cx-1,y,3,1);
   for (let x = -4; x <= 4; x++) {
     const sn = Math.sin(Math.abs(x)/4*Math.PI);
@@ -193,6 +195,11 @@ function mataMochi(m,l,t0,cx,cy,kiri,tutup) {
   const t = Math.max(3, Math.round(t0*(1-tutup)));
   const x = cx-Math.floor(l/2), y = cy-Math.floor(t/2), r = Math.min(10, Math.floor(t/2));
   c.fillStyle = '#bfeaff'; c.beginPath(); c.roundRect(x,y,l,t,r); c.fill();
+  if (elus === 2) {
+    c.clearRect(x, cy-t0/2-1, l+1, t0+2);
+    for (let i = 0; i < 4; i++) { garis(cx-13, cy+4+i, cx, cy-6+i); garis(cx, cy-6+i, cx+13, cy+4+i); }
+    return;
+  }
   if (t <= 5) return;
   c.globalCompositeOperation = 'destination-out';   // memotong, bukan mengecat hitam
   const potong = Math.round(Math.abs(m[2])*13);
@@ -248,12 +255,17 @@ let mood = 0, pilihan = -1, sejak = performance.now(), fase = 0, ekorFase = 0, k
 let m = EKSPRESI[0].slice(), ekor = EKOR[0].slice(), kuping = 0, lalu = sejak;
 let gaya = 0, mataL = 30, mataT = 28;
 const ikut = (v,t,laju,dt) => v+(t-v)*(1-Math.exp(-laju*dt));
-function aturMood(n) { if (n !== mood) { mood = n; sejak = performance.now(); } }
+let elus = 0, jariX = 0, jariY = 0, lirikX = 0, lirikY = 0, senangSampai = 0;
+const manja = () => elus === 2 || (!elus && performance.now() < senangSampai);
+function aturMood(n) { if (manja()) n = 1; if (n !== mood) { mood = n; sejak = performance.now(); } }
 function animasi(t) {
   requestAnimationFrame(animasi);
   if (t-lalu < 30) return;
   const dt = Math.min((t-lalu)/1000,.1); lalu = t;
-  m = m.map((v,i) => ikut(v, EKSPRESI[mood][i], i === 7 ? 8 : 5, dt));
+  if (manja()) aturMood(1);
+  lirikX = ikut(lirikX, elus ? jariX*2 : 0, 10, dt);
+  lirikY = ikut(lirikY, elus ? jariY*2 : 0, 10, dt);
+  m = m.map((v,i) => ikut(v, i === 0 && elus === 2 ? 1 : EKSPRESI[mood][i], i === 7 ? 8 : i === 0 && elus === 2 ? 12 : 5, dt));
   ekor = ekor.map((v,i) => ikut(v, EKOR[mood][i], 3, dt));
   kuping = ikut(kuping, KUPING[mood], 6, dt);
   fase += dt*(mood === 4 ? 1.5 : 3); ekorFase += dt*ekor[0];
@@ -265,7 +277,13 @@ function animasi(t) {
   mataT = ikut(mataT, MATA_T[mood], 6, dt);
   let huruf = Math.floor((performance.now()-sejak)/90);
   if (gaya === 1) {
-    mochi(m, mood, mataL, mataT, 0, 20+Math.round(Math.min(Math.max(ky,-3),3)), kedip, t);
+    mochi(m, mood, mataL, mataT, Math.round(lirikX*3), 20+Math.round(Math.min(Math.max(ky+lirikY,-3),3)), kedip, t);
+    if (manja()) [[9,0],[119,12]].forEach(([x,geser]) => {
+      const y = 52-(Math.floor(t/80)+geser)%24;
+      c.fillStyle = '#bfeaff';
+      bulat(x-3,y-2,3); bulat(x+3,y-2,3);
+      for (let j = 0; j < 8; j++) kotak(x-6+j, y-1+j, 13-2*j > 0 ? 13-2*j : 1, 1);
+    });
     const teks = ucap || UCAPAN_MOCHI[mood];
     c.fillStyle = '#bfeaff';
     tulis(c, teks.slice(0,Math.max(huruf,0)), 64-teks.length*3, 56);
@@ -281,6 +299,41 @@ function animasi(t) {
     else { const r = Math.floor(naik/4)%2+2; kotak(x-r,y,2*r+1,1); kotak(x,y-r,1,2*r+1); }
   });
 }
+
+// sentuh layar kucing: mata mengikuti jari, gosok bolak-balik = dielus
+let lamaX = 0, arah = 0, balik = 0, ubah = false, mengirim = false, kirimAkhir = 0;
+async function kirimElus() {
+  if (mengirim || !ubah && !(elus && performance.now()-kirimAkhir > 500)) return;
+  mengirim = true; ubah = false; kirimAkhir = performance.now();
+  try {
+    await fetch(`/elus?s=${elus}&x=${jariX.toFixed(2)}&y=${jariY.toFixed(2)}`, {signal: AbortSignal.timeout(1000)});
+  } catch (e) { ubah = !elus; }   // sinyal lepas dicoba lagi
+  mengirim = false;
+}
+setInterval(kirimElus, 120);
+function posisi(e) {
+  const r = $('k').getBoundingClientRect(), batas = v => Math.min(Math.max(v,-1),1);
+  jariX = batas((e.clientX-r.left)/r.width*2-1);
+  jariY = batas((e.clientY-r.top)/r.height*2-1);
+  ubah = true;
+}
+$('k').onpointerdown = e => {
+  $('k').setPointerCapture(e.pointerId);
+  posisi(e); elus = 1; lamaX = e.clientX; arah = balik = 0;
+};
+$('k').onpointermove = e => {
+  if (!elus) return;
+  posisi(e);
+  const geser = e.clientX - lamaX;
+  if (Math.abs(geser) < 8) return;
+  if (arah && Math.sign(geser) !== arah) balik++;
+  arah = Math.sign(geser); lamaX = e.clientX;
+  if (balik >= 2) elus = 2;
+};
+$('k').onpointerup = $('k').onpointercancel = () => {
+  if (!elus) return;
+  elus = 0; ubah = true; senangSampai = performance.now()+3000;
+};
 
 let ucap = '';
 function potong(t) {
