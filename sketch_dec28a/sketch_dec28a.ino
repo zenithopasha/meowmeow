@@ -396,6 +396,7 @@ void mochi(float kedip, unsigned long t) {
 
 uint8_t foto[1024];          // 128x64, 1 bit per piksel
 bool tampilFoto = false;
+bool adaFoto = false;
 
 // simpan pilihan terakhir (dipanggil hanya saat ada perintah dari HP)
 void simpan() {
@@ -415,7 +416,8 @@ void muat() {
   simpanan.begin("meowmeow", false);
   pilihan = constrain((int)simpanan.getInt("pilihan", -1), -1, 6);
   tampilan = constrain((int)simpanan.getInt("tampilan", 0), 0, 1);
-  tampilFoto = simpanan.getBool("adaFoto", false) && simpanan.getBytes("foto", foto, sizeof(foto)) == sizeof(foto);
+  adaFoto = simpanan.getBytes("foto", foto, sizeof(foto)) == sizeof(foto);
+  tampilFoto = simpanan.getBool("adaFoto", false) && adaFoto;
   pasangTeks(simpanan.getString("teks", ""));
   if (tampilFoto) gambarFoto();
 }
@@ -440,6 +442,7 @@ void kirimBalikFoto() {
 #include "jaringan.h"
 #include "jam.h"
 #include "cuaca.h"
+#include "animasicuaca.h"
 
 void latar() {
   server.sendHeader("Cache-Control", "max-age=86400");
@@ -458,10 +461,45 @@ void terimaFoto() {
     dua[1] = d[2 * i + 1];
     foto[i] = strtol(dua, nullptr, 16);
   }
+  adaFoto = true;
   tampilFoto = true;
   gambarFoto();
   simpanan.putBytes("foto", foto, sizeof(foto));
   simpan();
+  server.send(200, "text/plain", "OK");
+}
+
+void fotoSlide() {
+  if (!adaFoto) {
+    server.send(400, "text/plain", "Send a photo first.");
+    return;
+  }
+  tampilFoto = false;
+  simpan();
+  layarAktif[3] = true;
+  simpanan.putBool("lAkt3", true);
+  server.send(200, "text/plain", "OK");
+}
+
+void fotoStay() {
+  if (!adaFoto) {
+    server.send(400, "text/plain", "Send a photo first.");
+    return;
+  }
+  tampilFoto = true;
+  gambarFoto();
+  simpan();
+  server.send(200, "text/plain", "OK");
+}
+
+void fotoHapus() {
+  memset(foto, 0, sizeof(foto));
+  adaFoto = false;
+  tampilFoto = false;
+  simpan();
+  simpanan.remove("foto");
+  layarAktif[3] = false;
+  simpanan.putBool("lAkt3", false);
   server.send(200, "text/plain", "OK");
 }
 
@@ -534,7 +572,7 @@ void setup() {
   wifiMulai();
   jamMulai();
   cuacaMulai();
-  server.on("/", halamanTabLengkap);
+  server.on("/", halamanCuacaBaru);
   server.on("/font.css", fontCss);
   server.on("/bg.jpg", latar);
   server.on("/status", status);
@@ -544,6 +582,9 @@ void setup() {
   server.on("/elus", aturElus);
   server.on("/foto", HTTP_POST, terimaFoto);
   server.on("/foto", HTTP_GET, kirimBalikFoto);
+  server.on("/foto/slide", HTTP_POST, fotoSlide);
+  server.on("/foto/stay", HTTP_POST, fotoStay);
+  server.on("/foto/hapus", HTTP_POST, fotoHapus);
   server.begin();
 }
 
@@ -641,6 +682,13 @@ void loop() {
   }
   if (layarTarget == 2) {
     renderCuacaBuffer();
+    terapkanTransisi();
+    display.display();
+    return;
+  }
+  if (layarTarget == 3) {
+    display.clearDisplay();
+    display.drawBitmap(0, 0, foto, 128, 64, W);
     terapkanTransisi();
     display.display();
     return;

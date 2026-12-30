@@ -16,16 +16,22 @@ struct InfoCuaca {
   float suhuJam[4] = {26, 25, 25, 24};
 };
 
-InfoCuaca slotCuaca[2];
-int cuacaKotaMode = 0;      // 0=Pekalongan, 1=Yogyakarta, 2=Bergantian, 3=Custom
-int cuacaTema = 0;          // 0=Classic Card, 1=Cartoon (Green Glass)
+const int MAKS_KOTA = 6;
+struct KotaCfg {
+  char nama[20] = "";
+  float lat = 0;
+  float lon = 0;
+};
+
+KotaCfg daftarKota[MAKS_KOTA];
+int jumlahKota = 0;
+InfoCuaca slotCuaca[MAKS_KOTA];
+int cuacaKotaMode = -1;     // -1=Bergantian semua kota, 0..N-1=pilih kota tertentu
+int cuacaTema = 0;          // 0=Classic Card, 1=Cartoon
 bool cuacaFahrenheit = false;
 bool cuacaHujanKucing = true;
-String cuacaCustomNama = "Pekalongan";
-float cuacaCustomLat = -6.8886f;
-float cuacaCustomLon = 109.6753f;
 
-int cuacaSlotAktif = 0;     // 0 atau 1 saat mode bergantian
+int cuacaSlotAktif = 0;
 bool tabCuaca = false;
 unsigned long tabCuacaAkhir = 0;
 bool paksaCuaca = false;
@@ -61,8 +67,11 @@ float konvSuhu(float c) {
 }
 
 const InfoCuaca& cuacaAktif() {
-  if (cuacaKotaMode == 2 && slotCuaca[1].valid) return slotCuaca[cuacaSlotAktif & 1];
-  return slotCuaca[0];
+  if (jumlahKota <= 0) return slotCuaca[0];
+  int idx = (cuacaKotaMode >= 0 && cuacaKotaMode < jumlahKota)
+              ? cuacaKotaMode
+              : (cuacaSlotAktif % jumlahKota);
+  return slotCuaca[idx];
 }
 
 // Sakamoto algorithm -> 0=Sun..6=Sat
@@ -166,7 +175,9 @@ bool fetchCuacaSlot(int idx, const char* nama, float lat, float lon) {
   }
   dst.valid = true;
   dst.dariCache = false;
-  simpanan.putBytes(idx == 0 ? "cCch0" : "cCch1", &dst, sizeof(InfoCuaca));
+  char kCache[8];
+  snprintf(kCache, sizeof(kCache), "cC%d", idx);
+  simpanan.putBytes(kCache, &dst, sizeof(InfoCuaca));
   return true;
 }
 
@@ -186,19 +197,20 @@ void isiContohCuaca(InfoCuaca &dst, const char* nama, float suhu, float mx, floa
   }
 }
 
+void simpanDaftarKota() {
+  simpanan.putInt("kJml", jumlahKota);
+  simpanan.putBytes("kList", daftarKota, sizeof(KotaCfg) * jumlahKota);
+}
+
 void segarkanSemuaCuaca() {
-  if (WiFi.status() != WL_CONNECTED) return;
-  bool ok = false;
-  if (cuacaKotaMode == 0) {
-    ok = fetchCuacaSlot(0, "Pekalongan", -6.8886f, 109.6753f);
-  } else if (cuacaKotaMode == 1) {
-    ok = fetchCuacaSlot(0, "Yogyakarta", -7.7956f, 110.3695f);
-  } else if (cuacaKotaMode == 2) {
-    bool ok0 = fetchCuacaSlot(0, "Pekalongan", -6.8886f, 109.6753f);
-    bool ok1 = fetchCuacaSlot(1, "Yogyakarta", -7.7956f, 110.3695f);
-    ok = ok0 && ok1;
+  if (WiFi.status() != WL_CONNECTED || jumlahKota <= 0) return;
+  bool ok = true;
+  if (cuacaKotaMode >= 0 && cuacaKotaMode < jumlahKota) {
+    ok = fetchCuacaSlot(cuacaKotaMode, daftarKota[cuacaKotaMode].nama, daftarKota[cuacaKotaMode].lat, daftarKota[cuacaKotaMode].lon);
   } else {
-    ok = fetchCuacaSlot(0, cuacaCustomNama.c_str(), cuacaCustomLat, cuacaCustomLon);
+    for (int i = 0; i < jumlahKota; i++) {
+      if (!fetchCuacaSlot(i, daftarKota[i].nama, daftarKota[i].lat, daftarKota[i].lon)) ok = false;
+    }
   }
   perluAmbilCuaca = false;
   if (ok) {
@@ -408,20 +420,6 @@ void renderCuacaKartun(const InfoCuaca &c) {
   }
 }
 
-void renderCuacaBuffer() {
-  display.clearDisplay();
-  const InfoCuaca &c = cuacaAktif();
-  if (!c.valid) {
-    display.setTextSize(1);
-    display.setTextColor(W);
-    display.setCursor(16, 28);
-    display.print("Loading weather...");
-    return;
-  }
-  if (cuacaTema == 1) renderCuacaKartun(c);
-  else renderCuacaKlasik(c);
-}
-
 // Efek rintik hujan di atas gambar kucing (HANYA saat kota aktif sedang hujan)
 void gambarHujanKucing() {
   if (!cuacaHujanKucing) return;
@@ -435,7 +433,7 @@ void gambarHujanKucing() {
   }
 }
 
-// ===== Penentu Layar Aktif (0=Cat, 1=Clock, 2=Weather) =====
+// ===== Penentu Layar Aktif (0=Cat, 1=Clock, 2=Weather, 3=Photo) =====
 int pilihLayarSekarang(bool adaManja) {
   if (adaManja) return 0;
   if (jamDilihat()) return 1;
@@ -459,11 +457,12 @@ int pilihLayarSekarang(bool adaManja) {
   if (waktuValid && jamMode != 4 && jamMode != 0 && waktunyaJam(t)) return 1;
 
   // Bangun daftar layar yang aktif sesuai urutan
-  int aktif[3], n = 0;
-  for (int i = 0; i < 3; i++) {
+  int aktif[4], n = 0;
+  for (int i = 0; i < 4; i++) {
     int id = layarUrutan[i];
-    if (id > 2 || !layarAktif[id]) continue;
+    if (id > 3 || !layarAktif[id]) continue;
     if (id == 1 && (!waktuValid || jamMode == 0 || !jamAktifSekarang(t))) continue;
+    if (id == 3 && !adaFoto) continue;
     aktif[n++] = id;
   }
   if (n == 0) return 0;
@@ -491,7 +490,6 @@ String jsonCuaca() {
              ",\"kotaMode\":" + String(cuacaKotaMode) +
              ",\"f\":" + String(cuacaFahrenheit ? 1 : 0) +
              ",\"hujanKucing\":" + String(cuacaHujanKucing ? 1 : 0) +
-             ",\"customNama\":\"" + amanJson(cuacaCustomNama) + "\"" +
              ",\"nama\":\"" + amanJson(c.nama) + "\"" +
              ",\"suhu\":" + String((int)roundf(konvSuhu(c.suhu))) +
              ",\"max\":" + String((int)roundf(konvSuhu(c.maxHari))) +
@@ -499,7 +497,12 @@ String jsonCuaca() {
              ",\"kode\":" + String(c.kode) +
              ",\"kondisi\":\"" + String(teksCuaca(c.kode)) + "\"" +
              ",\"hujan\":" + String(apakahHujan(c.kode) ? "true" : "false") +
-             ",\"hari\":[";
+             ",\"daftar\":[";
+  for (int i = 0; i < jumlahKota; i++) {
+    if (i) j += ",";
+    j += "\"" + amanJson(daftarKota[i].nama) + "\"";
+  }
+  j += "],\"hari\":[";
   for (int i = 0; i < 4; i++) {
     if (i) j += ",";
     j += "{\"h\":\"" + String(c.jam[i]) + "\",\"k\":" + String(c.kodeJam[i]) +
@@ -515,8 +518,8 @@ void cuacaStatus() { server.send(200, "application/json", jsonCuaca()); }
 void cuacaLihat() {
   tabCuaca = server.arg("s") != "0";
   tabCuacaAkhir = millis();
-  if (cuacaKotaMode == 2 && server.hasArg("slot")) {
-    cuacaSlotAktif = server.arg("slot").toInt() & 1;
+  if (cuacaKotaMode < 0 && jumlahKota > 0 && server.hasArg("slot")) {
+    cuacaSlotAktif = abs((int)server.arg("slot").toInt()) % jumlahKota;
   }
   server.send(200, "application/json", jsonCuaca());
 }
@@ -529,13 +532,13 @@ void cuacaAtur() {
     server.send(200, "text/plain", "OK");
     return;
   }
-  int modeBaru = angkaArg("kotaMode", cuacaKotaMode, 0, 3);
+  int modeBaru = angkaArg("kotaMode", cuacaKotaMode, -1, max(0, jumlahKota - 1));
   bool gantiKota = modeBaru != cuacaKotaMode;
   cuacaKotaMode = modeBaru;
   cuacaTema = angkaArg("tema", cuacaTema, 0, 1);
   cuacaFahrenheit = angkaArg("f", cuacaFahrenheit, 0, 1);
   cuacaHujanKucing = angkaArg("hujanKucing", cuacaHujanKucing, 0, 1);
-  simpanan.putInt("cKota", cuacaKotaMode);
+  simpanan.putInt("cKotaM", cuacaKotaMode);
   simpanan.putInt("cTema", cuacaTema);
   simpanan.putBool("cFahr", cuacaFahrenheit);
   simpanan.putBool("cHuj", cuacaHujanKucing);
@@ -551,6 +554,10 @@ void cuacaSegarkan() {
 
 void cuacaCari() {
   if (!permintaanSah()) return;
+  if (jumlahKota >= MAKS_KOTA) {
+    server.send(400, "text/plain", "City list full (max 6). Remove one first.");
+    return;
+  }
   String q = server.arg("q");
   q.trim();
   if (q.length() < 2 || WiFi.status() != WL_CONNECTED) {
@@ -581,35 +588,62 @@ void cuacaCari() {
     return;
   }
   int pnEnd = body.indexOf('"', pn + 8);
-  cuacaCustomNama = body.substring(pn + 8, pnEnd);
-  cuacaCustomLat = lat;
-  cuacaCustomLon = lon;
-  cuacaKotaMode = 3;
-  simpanan.putString("cNama", cuacaCustomNama);
-  simpanan.putFloat("cLat", cuacaCustomLat);
-  simpanan.putFloat("cLon", cuacaCustomLon);
-  simpanan.putInt("cKota", cuacaKotaMode);
+  String namaBaru = body.substring(pn + 8, pnEnd);
+  int idx = jumlahKota++;
+  strncpy(daftarKota[idx].nama, namaBaru.c_str(), sizeof(daftarKota[idx].nama) - 1);
+  daftarKota[idx].nama[sizeof(daftarKota[idx].nama) - 1] = '\0';
+  daftarKota[idx].lat = lat;
+  daftarKota[idx].lon = lon;
+  isiContohCuaca(slotCuaca[idx], daftarKota[idx].nama, 28, 30, 24, 2);
+  simpanDaftarKota();
   perluAmbilCuaca = true;
-  server.send(200, "text/plain", cuacaCustomNama);
+  server.send(200, "text/plain", daftarKota[idx].nama);
+}
+
+void cuacaHapus() {
+  if (!permintaanSah()) return;
+  if (jumlahKota <= 1) {
+    server.send(400, "text/plain", "Keep at least 1 city.");
+    return;
+  }
+  int idx = angkaArg("idx", -1, 0, jumlahKota - 1);
+  if (idx < 0 || idx >= jumlahKota) {
+    server.send(400, "text/plain", "Invalid city.");
+    return;
+  }
+  for (int i = idx; i < jumlahKota - 1; i++) {
+    daftarKota[i] = daftarKota[i + 1];
+    slotCuaca[i] = slotCuaca[i + 1];
+    char kCache[8];
+    snprintf(kCache, sizeof(kCache), "cC%d", i);
+    simpanan.putBytes(kCache, &slotCuaca[i], sizeof(InfoCuaca));
+  }
+  jumlahKota--;
+  if (cuacaKotaMode == idx) cuacaKotaMode = -1;
+  else if (cuacaKotaMode > idx) cuacaKotaMode--;
+  if (cuacaSlotAktif >= jumlahKota) cuacaSlotAktif = 0;
+  simpanDaftarKota();
+  simpanan.putInt("cKotaM", cuacaKotaMode);
+  server.send(200, "text/plain", "OK");
 }
 
 void displayStatus() {
-  String j = "{\"aktif\":[" + String(layarAktif[0]?1:0) + "," + String(layarAktif[1]?1:0) + "," + String(layarAktif[2]?1:0) + "]" +
-             ",\"urutan\":[" + String(layarUrutan[0]) + "," + String(layarUrutan[1]) + "," + String(layarUrutan[2]) + "]" +
-             ",\"durasi\":[" + String(layarDurasi[0]) + "," + String(layarDurasi[1]) + "," + String(layarDurasi[2]) + "]" +
+  String j = "{\"aktif\":[" + String(layarAktif[0]?1:0) + "," + String(layarAktif[1]?1:0) + "," + String(layarAktif[2]?1:0) + "," + String(layarAktif[3]?1:0) + "]" +
+             ",\"urutan\":[" + String(layarUrutan[0]) + "," + String(layarUrutan[1]) + "," + String(layarUrutan[2]) + "," + String(layarUrutan[3]) + "]" +
+             ",\"durasi\":[" + String(layarDurasi[0]) + "," + String(layarDurasi[1]) + "," + String(layarDurasi[2]) + "," + String(layarDurasi[3]) + "]" +
              ",\"transisi\":" + String(transisiAktif ? 1 : 0) + "}";
   server.send(200, "application/json", j);
 }
 
 void displayAtur() {
   if (!permintaanSah()) return;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     char kA[8], kU[8], kD[8];
     snprintf(kA, sizeof(kA), "a%d", i);
     snprintf(kU, sizeof(kU), "u%d", i);
     snprintf(kD, sizeof(kD), "d%d", i);
     layarAktif[i] = angkaArg(kA, layarAktif[i], 0, 1);
-    layarUrutan[i] = angkaArg(kU, layarUrutan[i], 0, 2);
+    layarUrutan[i] = angkaArg(kU, layarUrutan[i], 0, 3);
     layarDurasi[i] = angkaArg(kD, layarDurasi[i], 3, 120);
     char sA[8], sU[8], sD[8];
     snprintf(sA, sizeof(sA), "lAkt%d", i);
@@ -709,20 +743,14 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
 <option value="0">Classic Card (hourly)</option>
 <option value="1">Cartoon (Green Glass)</option>
 </select>
-<label for="c_kota">City</label>
-<select id="c_kota">
-<option value="0">Pekalongan</option>
-<option value="1">Yogyakarta</option>
-<option value="2">Pekalongan & Yogyakarta (alternate)</option>
-<option value="3">Custom city</option>
-</select>
-<div id="c_bCustom" hidden>
-<label for="c_cari">Search city name</label>
+<label for="c_kota">Display mode</label>
+<select id="c_kota"><option value="-1">All saved cities (rotate)</option></select>
+<label for="c_cari">Saved cities (add / remove)</label>
 <div class="dua">
-<input id="c_cari" type="text" maxlength="30" placeholder="e.g. Semarang">
-<button type="button" class="btn tengah" id="c_btnCari">Set city</button>
+<input id="c_cari" type="text" maxlength="30" placeholder="Add city (e.g. Bandung)">
+<button type="button" class="btn tengah" id="c_btnCari">Add city</button>
 </div>
-</div>
+<div id="c_daftar" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
 <div class="dua">
 <div><label for="c_unit">Unit</label><select id="c_unit"><option value="0">Celsius (°C)</option><option value="1">Fahrenheit (°F)</option></select></div>
 <div><label for="c_hujan">Rain on Cat</label><select id="c_hujan"><option value="1">On (when raining)</option><option value="0">Off</option></select></div>
@@ -961,17 +989,42 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
     gambarCuacaWeb(infoCuaca);
   }
 
+  function renderKotaList(r) {
+    const sel = el('c_kota'), box = el('c_daftar');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="-1">All saved cities (rotate)</option>';
+    box.innerHTML = '';
+    (r.daftar || []).forEach((nama, i) => {
+      sel.add(new Option(nama, i));
+      const chip = document.createElement('span');
+      chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--garis);border-radius:16px;font-size:13px;background:rgb(0 0 0/.28)';
+      chip.textContent = nama;
+      if (r.daftar.length > 1) {
+        const del = document.createElement('button');
+        del.type = 'button'; del.textContent = '×';
+        del.style.cssText = 'width:20px;height:20px;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:rgb(255 255 255/.18);color:#fff;cursor:pointer;font-size:14px;line-height:1';
+        del.onclick = async () => {
+          if (await postPesan('/cuaca/hapus', {idx: i}, 'c_pesan', 'Removed ' + nama + '.')) {
+            cuacaTerisi = false; setTimeout(laporCuaca, 200);
+          }
+        };
+        chip.append(del);
+      }
+      box.append(chip);
+    });
+    sel.value = cuacaTerisi ? prev : String(r.kotaMode);
+  }
+
   async function laporCuaca() {
     try {
       const r = await (await fetch('/cuaca/lihat?s=' + (tabAktif === 'hCuaca' ? 1 : 0) + '&slot=' + slotAlt, {cache: 'no-store', signal: AbortSignal.timeout(3000)})).json();
       infoCuaca = r;
+      renderKotaList(r);
       if (!cuacaTerisi) {
         el('c_tema').value = r.tema;
         el('c_kota').value = r.kotaMode;
         el('c_unit').value = r.f;
         el('c_hujan').value = r.hujanKucing;
-        el('c_cari').value = r.customNama || '';
-        el('c_bCustom').hidden = String(r.kotaMode) !== '3';
         cuacaTerisi = true;
       }
       const jamOk = r.okAt ? ' · ' + new Date(r.okAt * 1000).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}) : '';
@@ -979,14 +1032,15 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
       gambarCuacaWeb(r);
     } catch (e) { el('c_info').textContent = 'No reply from device.'; }
   }
-  el('c_kota').onchange = () => { el('c_bCustom').hidden = el('c_kota').value !== '3'; };
   el('c_simpan').onclick = async () => {
     if (await postPesan('/cuaca/atur', {tema: el('c_tema').value, kotaMode: el('c_kota').value, f: el('c_unit').value, hujanKucing: el('c_hujan').value}, 'c_pesan', 'Saved.'))
       setTimeout(laporCuaca, 400);
   };
   el('c_btnCari').onclick = async () => {
     el('c_pesan').textContent = 'Searching...';
-    if (await postPesan('/cuaca/cari', {q: el('c_cari').value}, 'c_pesan', 'City set.')) setTimeout(laporCuaca, 1000);
+    if (await postPesan('/cuaca/cari', {q: el('c_cari').value}, 'c_pesan', 'City added.')) {
+      el('c_cari').value = ''; cuacaTerisi = false; setTimeout(laporCuaca, 800);
+    }
   };
   el('c_segar').onclick = async () => {
     if (await postPesan('/cuaca/segarkan', {}, 'c_pesan', 'Refreshing...')) setTimeout(laporCuaca, 1200);
@@ -994,8 +1048,8 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
   el('c_coba').onclick = () => postPesan('/cuaca/atur', {coba: 1}, 'c_pesan', 'Showing on screen.');
 
   // ===== Display Order =====
-  const NAMA_LAYAR = ['Cat', 'Clock', 'Weather'];
-  let dispState = {aktif:[1,1,1], urutan:[0,1,2], durasi:[20,6,6], transisi:1};
+  const NAMA_LAYAR = ['Cat', 'Clock', 'Weather', 'Photo'];
+  let dispState = {aktif:[1,1,1,0], urutan:[0,1,2,3], durasi:[20,6,6,6], transisi:1};
   function renumDisp() {
     [...el('d_list').children].forEach((r, i) => {
       const id = Number(r.dataset.id);
@@ -1052,15 +1106,45 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
   }
   el('d_simpan').onclick = () => {
     const d = {transisi: el('d_trans').value};
-    for (let i = 0; i < 3; i++) { d['a'+i] = dispState.aktif[i]; d['u'+i] = dispState.urutan[i]; d['d'+i] = dispState.durasi[i]; }
+    for (let i = 0; i < 4; i++) { d['a'+i] = dispState.aktif[i]; d['u'+i] = dispState.urutan[i]; d['d'+i] = dispState.durasi[i]; }
     postPesan('/display/atur', d, 'd_pesan', 'Saved display settings.');
+  };
+  el('kirim').insertAdjacentHTML('beforeend',
+    '<div class="dua" style="margin-top:8px">' +
+    '<button type="button" class="btn tengah" id="p_stay">Stay on saved photo</button>' +
+    '<button type="button" class="btn tengah" id="p_slide">Add to Display slide</button>' +
+    '</div>' +
+    '<button type="button" class="btn tengah" id="p_hapus" style="width:100%;margin-top:8px">Remove saved photo</button>');
+  el('p_stay').onclick = async () => {
+    try {
+      const r = await fetch('/foto/stay', {method: 'POST', headers: {'X-Meow': '1'}});
+      say(r.ok ? 'Locked on saved photo.' : await r.text());
+    } catch (e) { say('No reply from device.'); }
+  };
+  el('p_slide').onclick = async () => {
+    try {
+      const r = await fetch('/foto/slide', {method: 'POST', headers: {'X-Meow': '1'}});
+      say(r.ok ? 'Saved photo added to Display slide.' : await r.text());
+    } catch (e) { say('No reply from device.'); }
+  };
+  el('p_hapus').onclick = async () => {
+    if (!confirm('Remove saved photo?')) return;
+    try {
+      const r = await fetch('/foto/hapus', {method: 'POST', headers: {'X-Meow': '1'}});
+      if (r.ok) {
+        el('c').getContext('2d').clearRect(0, 0, 128, 64);
+        sudahKirim = false;
+        tampil(-1, false);
+        say('Saved photo removed.');
+      } else say(await r.text());
+    } catch (e) { say('No reply from device.'); }
   };
 
   setInterval(() => {
     if (document.hidden) return;
     if (tabAktif === 'hWifi') cekWifi();
     if (tabAktif === 'hJam') laporJam();
-    if (tabAktif === 'hCuaca') { slotAlt ^= 1; laporCuaca(); }
+    if (tabAktif === 'hCuaca') { slotAlt = (slotAlt + 1) % 6; laporCuaca(); }
   }, 2000);
 
   const menu = nav.querySelectorAll('button');
@@ -1092,40 +1176,49 @@ void halamanTabLengkap() {
 }
 
 void cuacaMulai() {
-  cuacaKotaMode = constrain(simpanan.getInt("cKota", 0), 0, 3);
+  jumlahKota = simpanan.getInt("kJml", 0);
+  if (jumlahKota < 1 || jumlahKota > MAKS_KOTA ||
+      simpanan.getBytesLength("kList") != (size_t)(sizeof(KotaCfg) * jumlahKota)) {
+    jumlahKota = 3;
+    strncpy(daftarKota[0].nama, "Pekalongan", 20); daftarKota[0].lat = -6.8886f; daftarKota[0].lon = 109.6753f;
+    strncpy(daftarKota[1].nama, "Yogyakarta", 20); daftarKota[1].lat = -7.7956f; daftarKota[1].lon = 110.3695f;
+    strncpy(daftarKota[2].nama, "Sleman",     20); daftarKota[2].lat = -7.7162f; daftarKota[2].lon = 110.3556f;
+    simpanDaftarKota();
+  } else {
+    simpanan.getBytes("kList", daftarKota, sizeof(KotaCfg) * jumlahKota);
+  }
+
+  cuacaKotaMode = constrain(simpanan.getInt("cKotaM", -1), -1, jumlahKota - 1);
   cuacaTema = constrain(simpanan.getInt("cTema", 0), 0, 1);
   cuacaFahrenheit = simpanan.getBool("cFahr", false);
   cuacaHujanKucing = simpanan.getBool("cHuj", true);
-  cuacaCustomNama = simpanan.getString("cNama", "Pekalongan");
-  cuacaCustomLat = simpanan.getFloat("cLat", -6.8886f);
-  cuacaCustomLon = simpanan.getFloat("cLon", 109.6753f);
 
-  if (simpanan.getBytesLength("cCch0") == sizeof(InfoCuaca)) {
-    simpanan.getBytes("cCch0", &slotCuaca[0], sizeof(InfoCuaca));
-    slotCuaca[0].dariCache = true;
+  for (int i = 0; i < jumlahKota; i++) {
+    char kCache[8];
+    snprintf(kCache, sizeof(kCache), "cC%d", i);
+    if (simpanan.getBytesLength(kCache) == sizeof(InfoCuaca)) {
+      simpanan.getBytes(kCache, &slotCuaca[i], sizeof(InfoCuaca));
+      slotCuaca[i].dariCache = true;
+    } else {
+      isiContohCuaca(slotCuaca[i], daftarKota[i].nama, 29, 31, 25, 2);
+    }
   }
-  if (simpanan.getBytesLength("cCch1") == sizeof(InfoCuaca)) {
-    simpanan.getBytes("cCch1", &slotCuaca[1], sizeof(InfoCuaca));
-    slotCuaca[1].dariCache = true;
-  }
-  if (!slotCuaca[0].valid) isiContohCuaca(slotCuaca[0], "Pekalongan", 31, 32, 26, 2);
-  if (!slotCuaca[1].valid) isiContohCuaca(slotCuaca[1], "Yogyakarta", 29, 30, 24, 61);
 
-  server.on("/", halamanTabLengkap);
   server.on("/cuaca/status", cuacaStatus);
   server.on("/cuaca/lihat", cuacaLihat);
   server.on("/cuaca/atur", HTTP_POST, cuacaAtur);
   server.on("/cuaca/segarkan", HTTP_POST, cuacaSegarkan);
   server.on("/cuaca/cari", HTTP_POST, cuacaCari);
+  server.on("/cuaca/hapus", HTTP_POST, cuacaHapus);
   server.on("/display/status", displayStatus);
   server.on("/display/atur", HTTP_POST, displayAtur);
 }
 
 void cuacaLoop() {
   static unsigned long altTimer = 0;
-  if (cuacaKotaMode == 2 && !tabCuaca && millis() - altTimer > 6000) {
+  if (cuacaKotaMode < 0 && jumlahKota > 1 && !tabCuaca && millis() - altTimer > 6000) {
     altTimer = millis();
-    cuacaSlotAktif ^= 1;
+    cuacaSlotAktif = (cuacaSlotAktif + 1) % jumlahKota;
   }
   if (WiFi.status() != WL_CONNECTED) return;
   unsigned long now = millis();
