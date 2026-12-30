@@ -25,7 +25,7 @@ const char* kodePendek(int k, bool malam) {
   if (k == 0) return malam ? "CLR" : "SUN";
   if (k <= 2) return "FAIR";
   if (k == 45 || k == 48) return "FOG";
-  if (k >= 51 && k <= 57) return "DRZL";
+  if (k >= 53 && k <= 57) return "DRZL";
   if (apakahHujan(k) && k < 95) return "RAIN";
   if (k >= 71 && k <= 77) return "SNOW";
   if (k >= 95) return "STRM";
@@ -322,9 +322,9 @@ const char SKRIP_CUACA[] = R"HTML(<style>
     }));
   }
   const tengah = (cx,y,s,w=W) => teks(s, cx-Math.floor((s.length*6-1)/2), y, w);
-  const hujanKah = k => (k>=51&&k<=67)||(k>=80&&k<=82)||(k>=95&&k<=99);
+  const hujanKah = k => (k>=53&&k<=67)||(k>=80&&k<=82)||(k>=95&&k<=99);
   const malamKah = h => h>=0 && (h<6||h>=18);
-  const pendek = (k,m) => k===0 ? (m?'CLR':'SUN') : k<=2 ? 'FAIR' : k===45||k===48 ? 'FOG' : k>=51&&k<=57 ? 'DRZL' :
+  const pendek = (k,m) => k===0 ? (m?'CLR':'SUN') : k<=2 ? 'FAIR' : k===45||k===48 ? 'FOG' : k>=53&&k<=57 ? 'DRZL' :
     hujanKah(k)&&k<95 ? 'RAIN' : k>=71&&k<=77 ? 'SNOW' : k>=95 ? 'STRM' : 'CLDY';
   let data = null, f24 = 0, mulai = 0, kunci = '';
   function tulisJam(cx,y,h) {

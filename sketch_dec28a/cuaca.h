@@ -47,7 +47,7 @@ bool cuacaDilihat() {
 }
 
 bool apakahHujan(int k) {
-  return (k >= 51 && k <= 67) || (k >= 80 && k <= 82) || (k >= 95 && k <= 99);
+  return (k >= 53 && k <= 67) || (k >= 80 && k <= 82) || (k >= 95 && k <= 99);
 }
 
 const char* teksCuaca(int k) {
@@ -55,7 +55,7 @@ const char* teksCuaca(int k) {
   if (k <= 2) return "PTLY CLD";
   if (k == 3) return "CLOUDY";
   if (k == 45 || k == 48) return "FOG";
-  if (k >= 51 && k <= 57) return "DRIZZLE";
+  if (k >= 53 && k <= 57) return "DRIZZLE";
   if ((k >= 61 && k <= 67) || (k >= 80 && k <= 82)) return "RAIN";
   if (k >= 71 && k <= 77) return "SNOW";
   if (k >= 95) return "STORM";
