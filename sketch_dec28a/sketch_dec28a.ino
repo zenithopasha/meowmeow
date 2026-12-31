@@ -443,6 +443,7 @@ void kirimBalikFoto() {
 #include "jam.h"
 #include "cuaca.h"
 #include "animasicuaca.h"
+#include "wifi_layar.h"
 
 void latar() {
   server.sendHeader("Cache-Control", "max-age=86400");
@@ -572,7 +573,8 @@ void setup() {
   wifiMulai();
   jamMulai();
   cuacaMulai();
-  server.on("/", halamanCuacaBaru);
+  wifiLayarMulai();
+  server.on("/", halamanUtamaLengkap);
   server.on("/font.css", fontCss);
   server.on("/bg.jpg", latar);
   server.on("/status", status);
@@ -593,6 +595,7 @@ void loop() {
   wifiLoop();
   jamLoop();
   cuacaLoop();
+  wifiLayarLoop();
 
   static bool fotoTertutup = false;
   if (tampilFoto) {
@@ -603,6 +606,8 @@ void loop() {
         if (renderJamBuffer()) { display.display(); fotoTertutup = true; }
       } else if (cuacaDilihat() || paksaCuaca) {
         renderCuacaBuffer(); display.display(); fotoTertutup = true;
+      } else if (wifiDilihat() || paksaWifi) {
+        renderWifiBuffer(); display.display(); fotoTertutup = true;
       } else if (fotoTertutup) {
         gambarFoto(); fotoTertutup = false;
       }
@@ -689,6 +694,12 @@ void loop() {
   if (layarTarget == 3) {
     display.clearDisplay();
     display.drawBitmap(0, 0, foto, 128, 64, W);
+    terapkanTransisi();
+    display.display();
+    return;
+  }
+  if (layarTarget == 4) {
+    renderWifiBuffer();
     terapkanTransisi();
     display.display();
     return;

@@ -25,10 +25,10 @@ unsigned long paksaMulai = 0;
 bool tabJam = false;                // tab Clock sedang dibuka di HP
 unsigned long tabJamAkhir = 0;
 
-// ===== pengaturan siklus Display (0=Cat, 1=Clock, 2=Weather, 3=Photo) =====
-bool layarAktif[4] = {true, true, true, false};
-uint8_t layarUrutan[4] = {0, 1, 2, 3};
-int layarDurasi[4] = {20, 6, 6, 6};    // detik tiap layar saat siklus
+// ===== pengaturan siklus Display (0=Cat, 1=Clock, 2=Weather, 3=Photo, 4=WiFi) =====
+bool layarAktif[5] = {true, true, true, false, false};
+uint8_t layarUrutan[5] = {0, 1, 2, 3, 4};
+int layarDurasi[5] = {20, 6, 6, 6, 8};    // detik tiap layar saat siklus
 bool transisiAktif = true;
 
 // ===== transisi slide antar layar (1KB buffer) =====
@@ -361,14 +361,17 @@ void jamMulai() {
   layarAktif[1] = simpanan.getBool("lAkt1", true);
   layarAktif[2] = simpanan.getBool("lAkt2", true);
   layarAktif[3] = simpanan.getBool("lAkt3", false);
-  layarUrutan[0] = constrain(simpanan.getInt("lUrt0", 0), 0, 3);
-  layarUrutan[1] = constrain(simpanan.getInt("lUrt1", 1), 0, 3);
-  layarUrutan[2] = constrain(simpanan.getInt("lUrt2", 2), 0, 3);
-  layarUrutan[3] = constrain(simpanan.getInt("lUrt3", 3), 0, 3);
+  layarAktif[4] = simpanan.getBool("lAkt4", false);
+  layarUrutan[0] = constrain(simpanan.getInt("lUrt0", 0), 0, 4);
+  layarUrutan[1] = constrain(simpanan.getInt("lUrt1", 1), 0, 4);
+  layarUrutan[2] = constrain(simpanan.getInt("lUrt2", 2), 0, 4);
+  layarUrutan[3] = constrain(simpanan.getInt("lUrt3", 3), 0, 4);
+  layarUrutan[4] = constrain(simpanan.getInt("lUrt4", 4), 0, 4);
   layarDurasi[0] = constrain(simpanan.getInt("lDur0", 20), 3, 120);
   layarDurasi[1] = constrain(simpanan.getInt("lDur1", 6), 3, 60);
   layarDurasi[2] = constrain(simpanan.getInt("lDur2", 6), 3, 60);
   layarDurasi[3] = constrain(simpanan.getInt("lDur3", 6), 3, 60);
+  layarDurasi[4] = constrain(simpanan.getInt("lDur4", 8), 3, 60);
   transisiAktif = simpanan.getBool("transisi", true);
 
   sntp_set_time_sync_notification_cb(saatSinkron);

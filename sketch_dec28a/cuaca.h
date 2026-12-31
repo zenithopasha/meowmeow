@@ -433,11 +433,16 @@ void gambarHujanKucing() {
   }
 }
 
-// ===== Penentu Layar Aktif (0=Cat, 1=Clock, 2=Weather, 3=Photo) =====
+// ===== Penentu Layar Aktif (0=Cat, 1=Clock, 2=Weather, 3=Photo, 4=WiFi) =====
+extern bool wifiDilihat();
+extern bool paksaWifi;
+extern unsigned long paksaWifiMulai;
+
 int pilihLayarSekarang(bool adaManja) {
   if (adaManja) return 0;
   if (jamDilihat()) return 1;
   if (cuacaDilihat()) return 2;
+  if (wifiDilihat()) return 4;
 
   if (paksaJam) {
     if (millis() - paksaMulai < (unsigned long)jamLama * 1000UL) return 1;
@@ -446,6 +451,10 @@ int pilihLayarSekarang(bool adaManja) {
   if (paksaCuaca) {
     if (millis() - paksaCuacaMulai < 6000UL) return 2;
     paksaCuaca = false;
+  }
+  if (paksaWifi) {
+    if (millis() - paksaWifiMulai < 6000UL) return 4;
+    paksaWifi = false;
   }
 
   time_t sekarang = time(nullptr);
@@ -457,10 +466,10 @@ int pilihLayarSekarang(bool adaManja) {
   if (waktuValid && jamMode != 4 && jamMode != 0 && waktunyaJam(t)) return 1;
 
   // Bangun daftar layar yang aktif sesuai urutan
-  int aktif[4], n = 0;
-  for (int i = 0; i < 4; i++) {
+  int aktif[5], n = 0;
+  for (int i = 0; i < 5; i++) {
     int id = layarUrutan[i];
-    if (id > 3 || !layarAktif[id]) continue;
+    if (id > 4 || !layarAktif[id]) continue;
     if (id == 1 && (!waktuValid || jamMode == 0 || !jamAktifSekarang(t))) continue;
     if (id == 3 && !adaFoto) continue;
     aktif[n++] = id;
@@ -628,22 +637,22 @@ void cuacaHapus() {
 }
 
 void displayStatus() {
-  String j = "{\"aktif\":[" + String(layarAktif[0]?1:0) + "," + String(layarAktif[1]?1:0) + "," + String(layarAktif[2]?1:0) + "," + String(layarAktif[3]?1:0) + "]" +
-             ",\"urutan\":[" + String(layarUrutan[0]) + "," + String(layarUrutan[1]) + "," + String(layarUrutan[2]) + "," + String(layarUrutan[3]) + "]" +
-             ",\"durasi\":[" + String(layarDurasi[0]) + "," + String(layarDurasi[1]) + "," + String(layarDurasi[2]) + "," + String(layarDurasi[3]) + "]" +
+  String j = "{\"aktif\":[" + String(layarAktif[0]?1:0) + "," + String(layarAktif[1]?1:0) + "," + String(layarAktif[2]?1:0) + "," + String(layarAktif[3]?1:0) + "," + String(layarAktif[4]?1:0) + "]" +
+             ",\"urutan\":[" + String(layarUrutan[0]) + "," + String(layarUrutan[1]) + "," + String(layarUrutan[2]) + "," + String(layarUrutan[3]) + "," + String(layarUrutan[4]) + "]" +
+             ",\"durasi\":[" + String(layarDurasi[0]) + "," + String(layarDurasi[1]) + "," + String(layarDurasi[2]) + "," + String(layarDurasi[3]) + "," + String(layarDurasi[4]) + "]" +
              ",\"transisi\":" + String(transisiAktif ? 1 : 0) + "}";
   server.send(200, "application/json", j);
 }
 
 void displayAtur() {
   if (!permintaanSah()) return;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     char kA[8], kU[8], kD[8];
     snprintf(kA, sizeof(kA), "a%d", i);
     snprintf(kU, sizeof(kU), "u%d", i);
     snprintf(kD, sizeof(kD), "d%d", i);
     layarAktif[i] = angkaArg(kA, layarAktif[i], 0, 1);
-    layarUrutan[i] = angkaArg(kU, layarUrutan[i], 0, 3);
+    layarUrutan[i] = angkaArg(kU, layarUrutan[i], 0, 4);
     layarDurasi[i] = angkaArg(kD, layarDurasi[i], 3, 120);
     char sA[8], sU[8], sD[8];
     snprintf(sA, sizeof(sA), "lAkt%d", i);
@@ -1048,8 +1057,8 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
   el('c_coba').onclick = () => postPesan('/cuaca/atur', {coba: 1}, 'c_pesan', 'Showing on screen.');
 
   // ===== Display Order =====
-  const NAMA_LAYAR = ['Cat', 'Clock', 'Weather', 'Photo'];
-  let dispState = {aktif:[1,1,1,0], urutan:[0,1,2,3], durasi:[20,6,6,6], transisi:1};
+  const NAMA_LAYAR = ['Cat', 'Clock', 'Weather', 'Photo', 'WiFi'];
+  let dispState = {aktif:[1,1,1,0,0], urutan:[0,1,2,3,4], durasi:[20,6,6,6,8], transisi:1};
   function renumDisp() {
     [...el('d_list').children].forEach((r, i) => {
       const id = Number(r.dataset.id);
@@ -1106,7 +1115,7 @@ nav .btn{min-width:0;padding:8px 10px;font-size:12px}
   }
   el('d_simpan').onclick = () => {
     const d = {transisi: el('d_trans').value};
-    for (let i = 0; i < 4; i++) { d['a'+i] = dispState.aktif[i]; d['u'+i] = dispState.urutan[i]; d['d'+i] = dispState.durasi[i]; }
+    for (let i = 0; i < 5; i++) { d['a'+i] = dispState.aktif[i]; d['u'+i] = dispState.urutan[i]; d['d'+i] = dispState.durasi[i]; }
     postPesan('/display/atur', d, 'd_pesan', 'Saved display settings.');
   };
   el('kirim').insertAdjacentHTML('beforeend',
